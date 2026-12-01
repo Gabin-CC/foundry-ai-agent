@@ -1,11 +1,22 @@
-# Your private D&D 2024 rulebooks
+# Your private D&D 2014 / 2024 library
 
 You can put additional **lawfully obtained, text-readable PDF** rulebooks in
-this folder, for example `Players_Handbook_2024.pdf`. Only the PDF files placed
-directly in this folder are indexed (not subdirectories). Do not add D&D 2014
-rules or house rules when your campaign uses D&D 2024 only.
+the suggested subdirectories of this folder. Run `npm run rules:init` to create
+all standard directories without downloading or moving books. See the committed
+[placement catalog](../rules-library/catalog.json) for the suggested location of
+each title. Example: `01-rules-2024/core-rulebooks/Players_Handbook_2024.pdf`.
+Custom folders and additional PDFs are discovered recursively; the catalog is
+not a whitelist. Legacy root-level PDFs still work, but have unknown edition
+unless explicitly classified. Keep each PDF basename unique across the library
+(case-insensitive); moving a PDF without renaming it preserves its source ID.
+Do not use 2014, custom or playtest mechanics as official 2024 rules.
 
-Then run `npm run rules:setup` from the project root and restart the bridge.
+Folder-based edition metadata is an operator declaration, not authentication.
+The existing MCP `editions.json` policy overrides it; unclassified folders
+remain unknown. Only authorized operators should add PDFs to this directory.
+No automatic player access is granted by a folder name.
+
+Then run `npm run rules:setup` from the project root and restart the MCP service and bridge.
 The shared Foundry `rules_*` MCP tools can search both the official SRD 5.2.1 and these
 PDFs, and can report the source **filename and actual PDF page number**.
 Re-run the command after adding, replacing or removing a PDF.
@@ -69,7 +80,7 @@ the agent's existing files, with read-only permissions for the MCP service user.
   (which may differ from the book's printed page number).
 - Only **text-extractable, unencrypted PDFs** work. Scanned image-only PDFs
   require OCR first. There is no arbitrary PDF file-size cap; large illustrated
-  books can take longer and require more memory/disk space. Maximum 30 PDFs.
+  books can take longer and require more memory/disk space. There is no fixed maximum number of PDFs; available memory, disk and parsing resources still apply.
 - The index is stored locally, but **retrieved text excerpts are sent by
   OpenCode to your configured AI model provider** when answering questions.
   Only index files you are entitled and comfortable to use that way.
