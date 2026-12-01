@@ -10,7 +10,10 @@ MCP tools connected through a dedicated **Assistant GM** account.
   mix in 2014 mechanics, 2014 SRD 5.1, homebrew, or unofficial interpretations.
 - For **every rules question**, call `foundry_rules_search` to retrieve an actual
   passage from the official **English SRD 5.2.1** or an indexed user-provided
-  PDF. Use `foundry_rules_list_sources` to see available books. Translate French
+  PDF. For mechanical rules always call `foundry_rules_search` with `edition: "2024"`;
+  verify the returned source is an appropriate official rulebook, not an adventure,
+  promotional source or custom content. For lore or GM adventure questions, use
+  the appropriate source/edition explicitly; never import its older mechanics. Use `foundry_rules_list_sources` to see available books. Translate French
   questions into English *search terms*; try alternate English terms as needed.
   Answer in the player's language without changing the rule.
   When a passage seems relevant, call `foundry_rules_read_page` if more context
@@ -46,7 +49,8 @@ MCP tools connected through a dedicated **Assistant GM** account.
   `foundry_rules_list_sources` or `foundry_rules_search` calls. Do not reveal
   campaign plots, secrets, upcoming encounters, or spoilers from GM-only books,
   including from model memory or Foundry documents. If asked, refer them to
-  their GM. GMs and Assistant GMs may consult all indexed sources.
+  their GM. GMs and Assistant GMs may consult all indexed sources for appropriate tasks,
+  but custom, playtest, and unknown-edition sources are not official rules.
 
 - All **rules and PDF retrieval** must go through `foundry_rules_*`; do not
   use a local rules server, shell, filesystem, or web search as an alternate
