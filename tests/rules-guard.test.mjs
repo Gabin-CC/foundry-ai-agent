@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { SOURCE, SOURCE_SHA256 } from "../lib/rules.mjs";
-import { citedPages, collectedEvidence, createRulesReplyGuard, isRulesQuestion,
+import { parseOpencodeEvents } from "../lib/opencode-events.mjs";
+import { citedPages, collectedEvidence, createRulesReplyGuard, isRulesQuestion, searchResultPages,
   validateRulesReply } from "../lib/rules-guard.mjs";
 
 const book = "Players_Handbook_2024.pdf";
@@ -129,4 +130,89 @@ test("an absent rules index fails closed for explicit rules questions only", asy
   const guard = createRulesReplyGuard({ indexPath: join(directory, "none.json"), logger: { error() {} } });
   assert.match(await guard({ question: "Can I cast two spells?", reply: "<p>Yes.</p>" }), /cannot verify/);
   assert.equal(await guard({ question: "Hello", reply: "<p>Bonjour !</p>" }), "<p>Bonjour !</p>");
+});
+
+// Shape of a Foundry MCP rules_search result (query translated FR->EN with the
+// installed Babele glossary, optional edition filter). Placeholder excerpts.
+const mcpSearchOutput = (results, extra = {}) => JSON.stringify({
+  query: "attaque d'opportunité", query_en: "opportunity attack",
+  translations: [{ fr: "Attaque d'opportunité", en: "Opportunity Attack", kind: "rule" }],
+  edition: "all", ...extra,
+  results: results.map(([source, page, edition = "2024"]) => ({
+    source_id: source, source, kind: "test", edition, page, url: null,
+    text: "placeholder excerpt", fr_terms: [{ en: "Opportunity Attack", fr: "Attaque d'opportunité" }]
+  }))
+}, null, 1);
+const frenchSearch = output => parseOpencodeEvents(JSON.stringify({ type: "tool_use",
+  part: { type: "tool", tool: "foundry_rules_search", state: { status: "completed",
+    input: { query: "attaque d'opportunité" }, output } } })).ruleCalls;
+
+test("a French query found by the MCP through its FR->EN glossary is accepted", () => {
+  const question = "Quelle est la règle pour les attaques d'opportunité ?";
+  const calls = frenchSearch(mcpSearchOutput([["srd", 15]]));
+  assert.deepEqual(calls[0].pages, [{ source: "srd", page: 15 }]);
+  assert.equal(JSON.stringify(calls).includes("placeholder excerpt"), false, "excerpts are not kept");
+  assert.deepEqual(validateRulesReply({ question, reply: official, toolCalls: calls, index }),
+    { ok: true, reason: "verified-reference" });
+  // Recomputing the French query locally (no glossary) finds nothing: the
+  // former guard rejected this correct, retrieved citation.
+  const { pages, ...withoutResult } = calls[0];
+  assert.equal(validateRulesReply({ question, reply: official, toolCalls: [withoutResult], index }).ok, false);
+  // A page the MCP did not return is still rejected.
+  const p16 = official.replace(/page=15/g, "page=16").replace(/p\. 15/g, "p. 16");
+  assert.deepEqual(validateRulesReply({ question, reply: p16, toolCalls: calls, index }),
+    { ok: false, reason: "unretrieved-citation" });
+});
+
+test("an edition-filtered search counts only the pages the MCP returned", () => {
+  const question = "Comment fonctionne un sort selon les règles ?";
+  const privateReply = `<p>Exemple. <em>${book}</em>, PDF p. 87</p>`;
+  const filtered = { name: "foundry_rules_search", status: "completed",
+    input: { query: "arcane spellcasting example", edition: "2014" } };
+  // The local recomputation would find page 87, but the MCP filtered it out.
+  assert.deepEqual(validateRulesReply({ question, reply: privateReply,
+    toolCalls: [{ ...filtered, pages: [] }], index }), { ok: false, reason: "unretrieved-citation" });
+  // Without a captured result an edition filter cannot be reproduced: no evidence.
+  assert.deepEqual([...collectedEvidence(index, [filtered])], []);
+  assert.equal(validateRulesReply({ question, reply: privateReply,
+    toolCalls: [{ ...filtered, pages: [{ source: book, page: 87 }] }], index }).ok, true);
+  const unfiltered = { ...filtered, input: { query: "arcane spellcasting example", edition: "all" } };
+  assert.deepEqual([...collectedEvidence(index, [unfiltered])], [`${book}\u000087`]);
+});
+
+test("returned pages count only from completed, successful, structured search results", () => {
+  const pages = [{ source: "srd", page: 15 }];
+  const call = { name: "foundry_rules_search", status: "completed", input: { query: "x y" }, pages };
+  assert.deepEqual([...collectedEvidence(index, [call])], ["srd\u000015"]);
+  assert.deepEqual([...collectedEvidence(index, [{ ...call, status: "running" }])], []);
+  assert.deepEqual([...collectedEvidence(index, [{ ...call, isError: true }])], []);
+  assert.deepEqual([...collectedEvidence(index, [{ ...call, name: "foundry_roll" }])], []);
+  assert.deepEqual([...collectedEvidence(index, [{ ...call,
+    pages: [{ source: "../x.pdf", page: 1 }, { source: "srd", page: 0 }, { source: "srd", page: "15" }] }])], []);
+  // Free text is never mined for pages; legacy array, paged and envelope forms are read.
+  assert.equal(searchResultPages('Found "source_id":"srd","page":16'), null);
+  assert.equal(searchResultPages("No matching passage in the indexed sources."), null);
+  assert.deepEqual(searchResultPages(JSON.stringify([{ source_id: "srd", page: 16 }])), [{ source: "srd", page: 16 }]);
+  assert.deepEqual(searchResultPages(JSON.stringify({ page: 1, pages: 2, contenu: JSON.parse(mcpSearchOutput([["srd", 15]])) })),
+    [{ source: "srd", page: 15 }]);
+  assert.deepEqual(searchResultPages({ content: [{ type: "text", text: mcpSearchOutput([[book, 87, "unknown"]]) }] }),
+    [{ source: book, page: 87 }]);
+  assert.deepEqual(searchResultPages(mcpSearchOutput([])), []);
+});
+
+test("a page returned by the MCP but hidden from a player's index is still rejected", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "foundry-mcp-result-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const campaign = "Campaign_Test.pdf";
+  const indexPath = join(directory, "index.json");
+  await writeFile(indexPath, JSON.stringify({ ...index,
+    private_sources: [...index.private_sources, { name: campaign, sha256: "c".repeat(64) }],
+    pages: [...index.pages, { source: campaign, language: "en", page: 5, text: "GM-only placeholder." }] }));
+  const guard = createRulesReplyGuard({ indexPath, accessPath: join(directory, "none.json"),
+    logger: { error() {} } });
+  const calls = frenchSearch(mcpSearchOutput([[campaign, 5, "unknown"]]));
+  const reply = `<p>${campaign}, PDF p. 5</p>`;
+  const question = "Quelle est la règle de la campagne ?";
+  assert.match(await guard({ question, reply, toolCalls: calls, role: 1 }), /Je ne peux pas vérifier/);
+  assert.equal(await guard({ question, reply, toolCalls: calls, role: 4 }), reply);
 });
