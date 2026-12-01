@@ -240,11 +240,11 @@ les recherches sans journaliser les questions des joueurs, définis
 ### Ajouter ses propres livres PDF
 
 Si tu possèdes d'autres livres de règles officiels compatibles D&D 2024,
-dépose leurs PDF **directement dans `rules-private/`**, par exemple :
+dépose les PDF **dans l’arborescence de `rules-private/`**. Lance `npm run rules:init` (également exécuté par l’installateur) et consulte le [catalogue des emplacements](rules-library/catalog.json). Les sous-dossiers personnalisés et les anciens PDF à la racine restent acceptés, sans limite fixe de nombre de livres. Chaque nom de fichier PDF doit être unique ; le classement par dossier déclare l’édition, avec priorité au fichier `editions.json` du MCP. Par exemple :
 
 ```text
-rules-private/Players_Handbook_2024.pdf
-rules-private/Dungeon_Masters_Guide_2024.pdf
+rules-private/01-rules-2024/core-rulebooks/Players_Handbook_2024.pdf
+rules-private/01-rules-2024/core-rulebooks/Dungeon_Masters_Guide_2024.pdf
 ```
 
 Puis relance `npm run rules:setup` et redémarre le MCP. L'agent pourra
