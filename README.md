@@ -260,8 +260,13 @@ Those logs do not contain players' search phrases or rule passages.
 ### Add your own PDF rulebooks
 
 If you already own additional compatible official D&D 2024 rulebooks, put
-their readable PDF files directly in **`rules-private/`** (e.g.
-`rules-private/Players_Handbook_2024.pdf`) and re-run:
+their readable PDF files in the categorized **`rules-private/`** tree. Run
+`npm run rules:init` (also run by the installer) and consult the committed
+[book placement catalog](rules-library/catalog.json). For example,
+`rules-private/01-rules-2024/core-rulebooks/Players_Handbook_2024.pdf`.
+Custom subdirectories are supported and legacy root-level PDFs remain valid.
+Keep PDF basenames unique; edition metadata is derived from standard folders
+and can be overridden with the existing MCP `editions.json`. Then re-run:
 
 ```bash
 npm run rules:setup
@@ -275,7 +280,7 @@ Only the instruction file in `rules-private/` is committed; PDFs and their
 indexed text are excluded from Git. The tool cannot independently verify
 whether a user-provided PDF is an official 2024 book, so add only sources
 appropriate to your game. See [private-rulebook instructions](rules-private/README.md)
-for details. There is no arbitrary private-PDF size cap; large files may take
+for details. There is no fixed PDF-count limit or arbitrary private-PDF size cap; large files may take
 longer to parse and require more resources. Re-index after adding, changing or
 removing books.
 
@@ -348,7 +353,7 @@ required. [Full instructions](docs/RULES_EVALUATION.md).
 
 **Scope:** SRD 5.2.1 contains only part of the 2024 rules. The project does
 not ship or download any commercial books. Additional books are used **only
-when an operator explicitly places their PDFs in the local private folder**.
+when an operator explicitly places their PDFs in the local private folder or its subdirectories**.
 
 Attribution required for the source material:
 
