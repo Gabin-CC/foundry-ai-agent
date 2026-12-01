@@ -5,6 +5,13 @@ first stable GitHub release, published on November 26, 2026.
 
 ## [Unreleased]
 
+- The citation guard now accepts exactly the pages a Foundry MCP
+  `rules_search` call returned in the current turn (source/page pairs read
+  from the structured tool result; excerpts are not kept). A French query
+  translated by the MCP glossary (`query_en`) or a search filtered by
+  `edition` is therefore recognized. Without a captured result, the local
+  search is still recomputed, but an edition-filtered call then authorizes
+  nothing.
 - Rename the combined SRD/private-book corpus from the misleading
   `.rules/srd-5.2.1.json` to `.rules/rules-index.json`. Keep legacy-path
   read compatibility and migrate the existing file with `rules:optimize`,

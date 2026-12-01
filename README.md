@@ -304,7 +304,13 @@ The assistant can cite, for example, *SRD 5.2.1 (EN), PDF p. 15* with an
 official PDF link, or *Players_Handbook_2024.pdf, PDF p. 87*. The bridge now
 **checks the cited source and PDF page against successful rules MCP lookups
 performed for that specific reply**, then validates that the page exists in
-the local index. An explicit rules question answered without a citation, or
+the local index visible to the asker. A search counts only for the pages its
+structured result actually listed (`results[].source_id` / `page`), so French
+queries translated by the Foundry MCP glossary (`query_en`) and
+`edition`-filtered searches are recognized exactly; the excerpts themselves
+are not retained. A direct page read counts for that page. When no structured
+result was captured (legacy recordings), the guard recomputes the local
+English search, and an `edition`-filtered call then authorizes nothing. An explicit rules question answered without a citation, or
 one with an unverified citation, receives a cautious fallback whisper instead.
 If the index is missing, explicit rules questions also fail closed; ordinary
 gameplay requests and rolls continue to work.

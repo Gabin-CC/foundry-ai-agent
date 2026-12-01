@@ -283,7 +283,15 @@ générer les réponses. Assure-toi d'avoir le droit et de souhaiter cet usage.
 Le dépôt ne distribue aucun livre commercial. Si une réponse n'est pas
 vérifiable dans les sources disponibles, l'IA doit l'indiquer plutôt que
 l'inventer. Le pont vérifie désormais que les pages citées correspondent à
-des recherches MCP effectuées **pour cette réponse** et existent dans l'index.
+des recherches MCP effectuées **pour cette réponse** et existent dans l'index
+visible par le demandeur. Une recherche ne vaut que pour les pages que son
+résultat structuré a réellement listées (`results[].source_id` / `page`) :
+une requête française traduite par le glossaire du MCP Foundry (`query_en`)
+ou une recherche filtrée par `edition` est donc reconnue à l'identique (les
+extraits ne sont pas conservés). Une lecture directe de page vaut pour cette
+page. Sans résultat structuré capturé (anciens enregistrements), le contrôle
+recalcule la recherche anglaise locale, et un appel filtré par `edition`
+n'autorise alors rien.
 Une réponse à une question explicite de règles sans citation valide est
 remplacée par un message prudent. Sans index, ces questions ne reçoivent pas
 de règle inventée ; les jets de dés et autres demandes restent disponibles.
