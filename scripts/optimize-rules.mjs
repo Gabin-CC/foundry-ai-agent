@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Upgrade an existing locally indexed corpus without re-reading 30 PDF books.
+// Upgrade an existing locally indexed corpus without re-reading any PDF books.
 import { link, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { LEGACY_RULES_INDEX_FILENAME, RULES_INDEX_FILENAME, validateIndex } from "../lib/rules.mjs";
