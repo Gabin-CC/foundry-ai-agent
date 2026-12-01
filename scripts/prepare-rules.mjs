@@ -3,12 +3,13 @@
 // Requires Poppler's pdftotext. Does not change Foundry or OpenCode sessions.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { RULES_INDEX_FILENAME, SOURCE, SOURCE_SHA256, validPdfName, validateIndex } from "../lib/rules.mjs";
+import { RULES_INDEX_FILENAME, SOURCE, SOURCE_SHA256, validateIndex } from "../lib/rules.mjs";
 import { writeRulesSearchSidecar } from "../lib/rules-search-build.mjs";
 import { fingerprintPrivatePdf } from "../lib/private-pdf.mjs";
+import { initializeLibrary, discoverLibrary } from "../lib/rules-library.mjs";
 
 const run = promisify(execFile);
 const args = process.argv.slice(2);
@@ -77,22 +78,16 @@ for (const language of ["en"]) {
   console.log(`Indexed ${count} ${language.toUpperCase()} PDF pages`);
 }
 
-await mkdir(privateDirectory, { recursive: true, mode: 0o700 });
 const private_sources = [];
-const entries = (await readdir(privateDirectory, { withFileTypes: true }))
-  .filter(entry => entry.name.toLowerCase().endsWith(".pdf"))
-  .sort((a, b) => a.name.localeCompare(b.name));
-if (entries.length > 30) throw new Error("Maximum 30 private PDFs per index");
+await initializeLibrary(privateDirectory);
+const entries = await discoverLibrary(privateDirectory);
 for (const entry of entries) {
-  if (!entry.isFile() || !validPdfName(entry.name)) {
-    throw new Error(`Invalid private PDF file: ${entry.name} (regular files only)`);
-  }
-  const input = join(privateDirectory, entry.name);
+  const input = entry.path;
   const checksum = await fingerprintPrivatePdf(input);
   // Large illustrated books may take longer than the official SRD to parse.
   const count = await extractPages(input, entry.name, 600000);
-  private_sources.push({ name: entry.name, sha256: checksum });
-  console.log(`Indexed ${count} pages from private PDF: ${entry.name}`);
+  private_sources.push({ name: entry.name, sha256: checksum, edition: entry.edition });
+  console.log(`Indexed ${count} pages from private PDF: ${entry.relativePath}`);
 }
 
 const result = validateIndex({ version: "5.2.1", pdf_sha256: SOURCE_SHA256, private_sources, pages });
