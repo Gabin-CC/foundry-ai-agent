@@ -429,6 +429,13 @@ En cas de comportement inattendu sur ta version de Foundry/MCP, renseigne
 `CHAT_FILTER_MODE=off` dans `.env` puis redémarre le pont. Cela rétablit les
 lectures complètes sans supprimer les conversations ni les points de reprise.
 
+## Déploiement automatique
+
+[`deploy/README.md`](deploy/README.md) : un timer systemd déploie `main` toutes
+les 5 minutes (avance rapide uniquement, refus si le dépôt du serveur a été
+modifié à la main, `npm test`, redémarrage, contrôle de santé, retour arrière
+automatique), et la migration unique d'une installation copiée vers un dépôt git.
+
 ## Contribution et licence
 
 Consulte [CONTRIBUTING.md](CONTRIBUTING.md) pour contribuer et
