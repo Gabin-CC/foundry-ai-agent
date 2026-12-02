@@ -165,5 +165,4 @@ else
   fi
   message opencode_ok
 fi
-node scripts/init-rules-library.mjs
 message done

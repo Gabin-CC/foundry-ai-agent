@@ -6,10 +6,13 @@ test("OpenCode NDJSON parser keeps reply, session, and only completed rules call
   const rows = [
     "terminal banner",
     JSON.stringify({ type: "text", sessionID: "ses_1", part: { text: "<p>Answer " } }),
-    JSON.stringify({ type: "tool_use", part: { type: "tool", tool: "rules_search_rules",
+    JSON.stringify({ type: "tool_use", part: { type: "tool", tool: "foundry_rules_search",
       state: { status: "running", input: { query: "opportunity attack" } } } }),
-    JSON.stringify({ type: "tool_use", part: { type: "tool", tool: "rules_search_rules",
+    JSON.stringify({ type: "tool_use", part: { type: "tool", tool: "foundry_rules_search",
       state: { status: "completed", input: { query: "opportunity attack" }, output: "Results..." } } }),
+    // The removed local rules MCP server is no longer a source of evidence.
+    JSON.stringify({ type: "tool_use", part: { type: "tool", tool: "rules_search_rules",
+      state: { status: "completed", input: { query: "opportunity attack" }, output: "[]" } } }),
     JSON.stringify({ type: "tool_use", part: { type: "tool", tool: "foundry_roll",
       state: { status: "completed", input: { dice: "1d20" }, output: "14" } } }),
     JSON.stringify({ type: "text", part: { text: "with citation.</p>" } })
@@ -17,12 +20,12 @@ test("OpenCode NDJSON parser keeps reply, session, and only completed rules call
   const result = parseOpencodeEvents(rows.join("\n"));
   assert.equal(result.sessionID, "ses_1");
   assert.equal(result.text, "<p>Answer with citation.</p>");
-  assert.deepEqual(result.ruleCalls, [{ name: "rules_search_rules", status: "completed",
+  assert.deepEqual(result.ruleCalls, [{ name: "foundry_rules_search", status: "completed",
     input: { query: "opportunity attack" }, isError: false }]);
 });
 
 test("a rules MCP tool returning isError is not counted as supporting evidence", () => {
-  const raw = JSON.stringify({ type: "tool_use", part: { type: "tool", tool: "rules_read_rule_page",
+  const raw = JSON.stringify({ type: "tool_use", part: { type: "tool", tool: "foundry_rules_read_page",
     state: { status: "completed", input: { page: 99 },
       output: '{"isError":true,"content":[]}' } } });
   assert.equal(parseOpencodeEvents(raw).ruleCalls[0].isError, true);
@@ -53,7 +56,7 @@ test("OpenCode V2 errors and incorrect resumed sessions never produce a successf
 test("OpenCode V2 step/tool/text JSON stream keeps the resumed session ID", () => {
   const raw = [
     { type: "step_start", sessionID: "ses_v2", part: { type: "step-start" } },
-    { type: "tool_use", sessionID: "ses_v2", part: { type: "tool", tool: "rules_search_rules",
+    { type: "tool_use", sessionID: "ses_v2", part: { type: "tool", tool: "foundry_rules_search",
       state: { status: "completed", input: { query: "grapple" }, output: "Found" } } },
     { type: "text", sessionID: "ses_v2", part: { type: "text", text: "<p>Cited answer</p>" } },
     { type: "step_finish", sessionID: "ses_v2", part: { type: "step-finish", reason: "stop" } }
@@ -100,4 +103,16 @@ test("multiple distinct text parts from the final message remain in order", () =
     { type: "text", part: { type: "text", id: "prt_2", messageID: "msg_1", text: "<p>Conclusion.</p>" } }
   ].map(JSON.stringify).join("\n");
   assert.equal(parseOpencodeEvents(raw).text, "<p>Intro.</p><p>Conclusion.</p>");
+});
+
+test("a Foundry rules_read_page call keeps only the source and page it returned", () => {
+  const read = output => parseOpencodeEvents(JSON.stringify({ type: "tool_use", part: { type: "tool",
+    tool: "foundry_rules_read_page", state: { status: "completed",
+      input: { source: "book-xphb.json", page: 78 }, output } } })).ruleCalls[0];
+  const found = read(JSON.stringify({ source_id: "book-xphb.json", source: "book-xphb.json", page: 78,
+    citation: "book-xphb.json, p. 78", text: "placeholder", total_characters: 11, next_offset: null }));
+  assert.deepEqual(found.page, { source: "book-xphb.json", page: 78 });
+  assert.equal(JSON.stringify(found).includes("placeholder"), false, "page text is not kept");
+  assert.equal(read(JSON.stringify({ available: false, note: "Page unavailable" })).page, undefined);
+  assert.equal(read("Page 78 of the book").page, undefined);
 });

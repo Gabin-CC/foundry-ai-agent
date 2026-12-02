@@ -42,11 +42,12 @@ test("MCP credentials and model configuration reference documented environment v
   assert.equal(config.providers.openrouter.models["baidu/ernie-5.5-flash-preview:free"].limit.output, 500);
 });
 
-test("rules citation verification is configurable without storing private rulebooks", () => {
+test("rules citation verification is configurable; the rules index belongs to the Foundry MCP", () => {
   assert.match(envExample, /^RULES_CITATION_MODE=enforce$/m);
-  assert.match(envExample, /^RULES_INDEX_PATH=$/m);
-  assert.match(envExample, /^RULES_SEARCH_METRICS=0$/m);
   assert.match(envExample, /^RULES_ACCESS_ROLE=player$/m);
+  for (const name of ["RULES_INDEX_PATH", "RULES_ACCESS_FILE", "RULES_SEARCH_METRICS"]) {
+    assert.doesNotMatch(envExample, new RegExp(`^${name}=`, "m"), name);
+  }
 });
 
 test("Foundry MCP disables codemode so rules tool calls are visible to the citation guard", () => {

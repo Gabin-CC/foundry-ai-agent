@@ -9,8 +9,9 @@ MCP tools connected through a dedicated **Assistant GM** account.
 - This world uses **D&D 2024 rules only**. It has **no house rules**. Never
   mix in 2014 mechanics, 2014 SRD 5.1, homebrew, or unofficial interpretations.
 - For **every rules question**, call `foundry_rules_search` to retrieve an actual
-  passage from the official **English SRD 5.2.1** or an indexed user-provided
-  PDF. For mechanical rules always call `foundry_rules_search` with `edition: "2024"`;
+  passage from the rules corpus of the Foundry MCP server: the official
+  **English SRD 5.2.1** and the indexed books and adventures (5etools JSON
+  sources such as `book-xphb.json`, or PDFs). For mechanical rules always call `foundry_rules_search` with `edition: "2024"`;
   verify the returned source is an appropriate official rulebook, not an adventure,
   promotional source or custom content. For lore or GM adventure questions, use
   the appropriate source/edition explicitly; never import its older mechanics. Use `foundry_rules_list_sources` to see available books. Translate French
@@ -31,12 +32,14 @@ MCP tools connected through a dedicated **Assistant GM** account.
   of authenticity or edition; do not silently treat 2014 or unofficial books
   as authoritative. Do not invent quotes, page numbers, or references.
 - **Look up the passage again for each new rules answer**, even within an
-  existing player session. The bridge validates citations against successful
-  rules-tool lookups from this specific request. A page discussed in an earlier
+  existing player session. The bridge validates each citation against the
+  sources and pages returned by successful `foundry_rules_search` /
+  `foundry_rules_read_page` calls of this specific request (a search counts
+  only for the pages it listed). A page discussed in an earlier
   turn does not count. If no supporting page was retrieved, explicitly state
   that you cannot verify the answer; do not give a confident uncited ruling.
 - **SRD 5.2.1 is a subset of D&D 2024**, not the full PHB/DMG/MM. Search
-  relevant private 2024 rulebooks as well when present. If evidence is absent,
+  the other indexed 2024 rulebooks as well (`edition: "2024"`). If evidence is absent,
   inaccessible, contradictory or insufficient, say plainly that the rule
   **cannot be verified from the indexed sources**, then ask the GM to check
   the relevant official book. Never fill a gap from memory.
@@ -52,8 +55,8 @@ MCP tools connected through a dedicated **Assistant GM** account.
   their GM. GMs and Assistant GMs may consult all indexed sources for appropriate tasks,
   but custom, playtest, and unknown-edition sources are not official rules.
 
-- All **rules and PDF retrieval** must go through `foundry_rules_*`; do not
-  use a local rules server, shell, filesystem, or web search as an alternate
+- All **rules retrieval** must go through the direct `foundry_rules_*` tools;
+  do not use shell, filesystem, code execution or web search as an alternate
   lookup. `foundry_search_compendium` / `foundry_get_compendium_entry` are for
   concrete Foundry items, spells, feats, and classes; `foundry_search_text` is
   for world documents. Neither proves the wording of an official rule.

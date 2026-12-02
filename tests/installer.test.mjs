@@ -9,27 +9,20 @@ import { test } from "node:test";
 
 const project = fileURLToPath(new URL("..", import.meta.url));
 
-function copyLibraryFixture(directory) {
-  for (const folder of ["scripts", "lib", "rules-library"]) mkdirSync(join(directory, folder), { recursive: true });
-  for (const path of ["scripts/init-rules-library.mjs", "lib/rules-library.mjs", "lib/rules.mjs",
-    "lib/rules-search.mjs", "rules-library/catalog.json"]) copyFileSync(join(project, path), join(directory, path));
-}
-
 test("installer supports English and French and preserves owner-only .env", () => {
   const directory = mkdtempSync(join(tmpdir(), "foundry-installer-test-"));
   try {
     for (const name of ["install.sh", ".env.example"]) {
       copyFileSync(join(project, name), join(directory, basename(name)));
     }
-
-    copyLibraryFixture(directory);
     const first = spawnSync("bash", ["install.sh", "--lang", "fr", "--non-interactive", "--skip-deps", "--skip-opencode"], {
       cwd: directory,
       encoding: "utf8"
     });
     assert.equal(first.status, 0, first.stderr);
     assert.match(first.stdout, /Installation de Foundry AI Agent/);
-    assert.ok(statSync(join(directory, "rules-private", "01-rules-2024", "core-rulebooks")).isDirectory());
+    // The rules index belongs to the Foundry MCP server: no local rules folder.
+    assert.throws(() => statSync(join(directory, "rules-private")), /ENOENT/);
     assert.equal(statSync(join(directory, ".env")).mode & 0o777, 0o600);
 
     const original = readFileSync(join(directory, ".env"), "utf8");
@@ -84,7 +77,6 @@ printf '#!/bin/sh\nprintf "2.4.2\\n"\n' > "$MOCK_BIN_DIR/opencode"
 chmod 755 "$MOCK_BIN_DIR/opencode"
 `);
     chmodSync(npm, 0o755);
-    copyLibraryFixture(directory);
     const args = join(directory, "npm-args.txt");
     const result = spawnSync("bash", ["install.sh", "--lang=fr", "--non-interactive",
       "--skip-deps", "--install-opencode"], {

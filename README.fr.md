@@ -35,8 +35,8 @@ constituent pas une restriction technique des permissions.
   des tests unitaires.
 - Transmission du rôle Foundry du joueur dans chaque demande.
 - Accès aux fonctions Foundry via MCP (lecture, jets, interactions).
-- Recherche via le MCP Foundry, en lecture seule, dans le SRD officiel 5.2.1 **anglais**,
-  complétée si souhaité par des PDF privés, avec références aux pages exactes.
+- Recherche via le MCP Foundry, en lecture seule, dans le SRD 5.2.1 et les
+  livres indexés sur le serveur MCP, avec citations vérifiées par le pont.
 - Installation en anglais ou en français, avec réponses de l'assistant dans
   la langue de l'interlocuteur (français par défaut).
 
@@ -52,8 +52,8 @@ constituent pas une restriction technique des permissions.
 - Une clé API pour un fournisseur de modèles compatible avec OpenCode.
 - Sous Linux, l'utilitaire `script` (util-linux), utilisé par le pont actuel
   pour créer un pseudo-terminal.
-- Pour les règles sourcées, `pdftotext` (paquet `poppler-utils`) et un accès
-  HTTPS ponctuel au SRD officiel, ou une copie locale du même PDF.
+- Pour les règles sourcées, un serveur MCP Foundry dont l'index de règles est
+  configuré (`foundry-vtt-mcp-server`) ; rien n'est indexé localement.
 
 ## Installation
 
@@ -176,125 +176,65 @@ La réponse arrive en message privé.
 ## Règles D&D 2024 avec sources vérifiables
 
 Le fichier `AGENTS.md` est configuré pour **D&D 2024, sans règles maison**.
-Pour chaque question de règles, l'IA doit rechercher le passage pertinent
-dans le **SRD 5.2.1 anglais**, grâce au MCP Foundry partagé, et citer la
-**page exacte du PDF officiel**. Elle peut chercher en anglais puis expliquer
-le résultat en français. Cet outil est en lecture seule et ne modifie
-jamais les données Foundry. `foundry_rules_list_sources`, `foundry_rules_search`
-et `foundry_rules_read_page` sont les outils de documentation officielle.
-La recherche de sorts ou d'objets concrets utilise `foundry_search_compendium` ;
-celle des journaux du monde utilise `foundry_search_text`. Aucune de ces deux
-recherches ne prouve à elle seule une règle de livre.
+Pour chaque question de règles, l'IA doit rechercher le passage pertinent dans
+le corpus de règles du **serveur MCP Foundry** et citer la source et la page
+exactes. Le MCP convertit les noms français en noms anglais grâce aux
+traductions installées ; l'IA explique ensuite la règle en français. Ces
+outils sont en lecture seule : `foundry_rules_list_sources`,
+`foundry_rules_search` et `foundry_rules_read_page`. La recherche de sorts ou
+d'objets concrets utilise `foundry_search_compendium` ; celle des journaux du
+monde utilise `foundry_search_text`. Aucune de ces deux recherches ne prouve à
+elle seule une règle de livre.
 
-Après `npm ci`, prépare une fois le corpus depuis le dossier du projet :
-
-```bash
-# Debian/Ubuntu : sudo apt install poppler-utils
-npm run rules:setup
-```
-
-Cette commande télécharge le PDF anglais officiel et crée l'index local
-`.rules/rules-index.json`, ignoré par Git. Son nom reflète le fait qu'il peut
-contenir tous tes livres et campagnes, et pas seulement le SRD. Il n'emploie
-**ni le SRD 5.1 ni les règles 2014**.
-Sans téléchargement, tu peux indiquer ton exemplaire du même PDF :
-`npm run rules:setup -- --en /chemin/vers/SRD_CC_v5.2.1.pdf`.
-Conserve `.rules/` pendant les déploiements ; le compte `foundry-agent`
-doit pouvoir le lire. Pour un service non-root, exécute idéalement la préparation
-avec ce compte, dans un dossier `.rules/` dont il est propriétaire.
-Configure aussi le **service Foundry MCP** : `RULES_INDEX_PATH` doit désigner
-l'index du dépôt agent et `RULES_ACCESS_FILE` sa politique. Autorise le compte
-MCP à lire `.rules/rules-index.json`, `.rules/search-v1.json` et `access.json`
-via un groupe/ACL en lecture seule, sans les rendre publics. Déploie d'abord
-le serveur MCP compatible, puis l'agent ; redémarre ensuite les services.
-
-### Recherche rapide dans une grande bibliothèque
-
-L'**index complet reste sur le disque** : seuls les extraits trouvés entrent
-dans le contexte de l'IA. La recherche utilise un index lexical BM25 préparé
-à l'avance sur de courts passages. Chaque recherche renvoie **4 extraits par
-défaut** (8 maximum), d'environ 1 300 caractères chacun. Une page longue est
-lue par fenêtres de **6 000 caractères** ; l'IA peut continuer avec
-`next_offset` si nécessaire. Les recherches du MJ privilégient légèrement le
-SRD et les ouvrages classés « règles pour tous ».
-
-`npm run rules:setup` crée désormais aussi `.rules/search-v1.json` (privé et
-ignoré par Git). **Tu as déjà indexé des milliers de pages ?** Prépare cet
-index rapide sans extraire à nouveau tes PDF :
-
-```bash
-npm run rules:optimize
-```
-
-Pour une installation existante, cette commande renomme également l'ancien
-`.rules/srd-5.2.1.json` en `.rules/rules-index.json`, **sans modifier son
-contenu**. Le pont sait lire l'ancien nom en attendant la migration. Le PDF
-officiel du SRD conserve son propre nom, qui reste exact.
-
-Lance la commande avec le compte de service qui peut écrire dans `.rules/`,
-puis redémarre le MCP. Si l'index de recherche est absent ou périmé, il est
-reconstruit en mémoire sans inventer de sources. Pour mesurer les durées,
-les recherches sans journaliser les questions des joueurs, définis
-`RULES_SEARCH_METRICS=1` sur le service MCP.
-
-### Ajouter ses propres livres PDF
-
-Si tu possèdes d'autres livres de règles officiels compatibles D&D 2024,
-dépose les PDF **dans l’arborescence de `rules-private/`**. Lance `npm run rules:init` (également exécuté par l’installateur) et consulte le [catalogue des emplacements](rules-library/catalog.json). Les sous-dossiers personnalisés et les anciens PDF à la racine restent acceptés, sans limite fixe de nombre de livres. Chaque nom de fichier PDF doit être unique ; le classement par dossier déclare l’édition, avec priorité au fichier `editions.json` du MCP. Par exemple :
-
-```text
-rules-private/01-rules-2024/core-rulebooks/Players_Handbook_2024.pdf
-rules-private/01-rules-2024/core-rulebooks/Dungeon_Masters_Guide_2024.pdf
-```
-
-Puis relance `npm run rules:setup` et redémarre le MCP. L'agent pourra
-interroger le SRD **et** les livres présents, avec une citation « nom du PDF,
-page PDF ». Tes livres et l'index restent **exclus de Git** : seul le mode
-d'emploi du dossier est public. Les fichiers doivent contenir du texte
-extractible (pas de simples scans sans OCR). Il n'y a pas de plafond de taille
-arbitraire par PDF, mais les gros livres peuvent demander plus de mémoire,
-d'espace disque et de temps d'indexation.
-L'agent ne peut pas certifier automatiquement qu'un PDF ajouté correspond
-réellement aux règles 2024 ; n'ajoute ni règles 2014 ni documents maison.
+**L'index des règles appartient au serveur MCP Foundry.** Ce projet ne
+construit, ne stocke et ne recherche plus d'index local : le SRD 5.2.1
+officiel, les livres et aventures indexés, leur édition (2014/2024) et la
+politique d'accès (règles pour tous / contenu MJ) se configurent sur le
+service MCP (`RULES_INDEX_PATH`, `RULES_ACCESS_FILE`, `RULES_EDITIONS_FILE`).
+Voir la documentation de
+[foundry-vtt-mcp-server](https://github.com/Gabin-CC/foundry-vtt-mcp-server)
+et sa chaîne de construction `rules-index/`. Une recherche renvoie 4 extraits
+courts par défaut (8 au maximum) et une page se lit par fenêtres de 6 000
+caractères : le corpus complet n'entre jamais dans le contexte de l'IA.
 
 ### Éviter les spoilers des campagnes
 
-Deux catégories simples : **règles pour tous** et **contenu MJ** (campagnes,
-intrigues, secrets, rencontres). Les PDF privés sont **réservés au MJ par
-défaut**. Pour rendre un livre accessible aux joueurs, indique son nom de
-fichier exact dans `rules-private/access.json`, dans la liste `rules_for_all`.
-Le SRD reste toujours consultable par tous. Le MCP filtre la liste des livres,
-les recherches et la lecture directe des pages selon le rôle Foundry.
-Le pont se connecte en Assistant MJ : pour chaque message, il déduit le rôle
-du véritable expéditeur et transmet `X-Rules-Audience: player` au MCP pour un
-joueur. L'en-tête est fixé côté serveur, jamais par le modèle. En exécution
+Le MCP distingue **règles pour tous** et **contenu MJ** (aventures, intrigues)
+et filtre la liste des livres, les recherches et la lecture des pages selon le
+rôle Foundry. Le pont se connecte en Assistant MJ : pour chaque message, il
+déduit le rôle du véritable expéditeur et le transmet (`RULES_ACCESS_ROLE`,
+`player` ou `gm`) à une exécution OpenCode isolée ; `opencode.json` l'envoie au
+MCP dans l'en-tête `X-Rules-Audience`, qui ne peut que **réduire** les droits
+du compte. L'en-tête est fixé par le pont, jamais par le modèle. En exécution
 OpenCode manuelle, le défaut `RULES_ACCESS_ROLE=player` reste restrictif.
 
-Une modification de catégorie réinitialise le contexte IA du joueur pour
-éviter de réutiliser d'anciens spoilers, mais conserve son point de reprise du
-chat Foundry. Pas besoin de reconstruire l'index pour changer le classement.
-Voir l'[exemple de configuration](rules-private/README.md#two-categories-rules-for-everyone--gm-content).
+Avant la demande d'un joueur, le pont lit les sources visibles par les joueurs
+(`rules_list_sources` avec `X-Rules-Audience: player`, en cache une minute).
+Si cette liste change (un livre devient réservé au MJ, par exemple), le
+contexte IA du joueur est réinitialisé, mais son point de reprise du chat
+Foundry est conservé.
 
-**Confidentialité importante :** les PDF restent sur le serveur, mais les
-**extraits retrouvés sont transmis par OpenCode à ton fournisseur IA** pour
-générer les réponses. Assure-toi d'avoir le droit et de souhaiter cet usage.
+**Confidentialité importante :** les **extraits retrouvés sont transmis par
+OpenCode à ton fournisseur IA** pour générer les réponses. N'indexe que des
+livres dont la licence et tes exigences le permettent.
 
-**Limites :** le SRD ne contient **pas toutes** les règles des livres achetés.
-Le dépôt ne distribue aucun livre commercial. Si une réponse n'est pas
-vérifiable dans les sources disponibles, l'IA doit l'indiquer plutôt que
-l'inventer. Le pont vérifie désormais que les pages citées correspondent à
-des recherches MCP effectuées **pour cette réponse** et existent dans l'index
-visible par le demandeur. Une recherche ne vaut que pour les pages que son
-résultat structuré a réellement listées (`results[].source_id` / `page`) :
-une requête française traduite par le glossaire du MCP Foundry (`query_en`)
-ou une recherche filtrée par `edition` est donc reconnue à l'identique (les
-extraits ne sont pas conservés). Une lecture directe de page vaut pour cette
-page. Sans résultat structuré capturé (anciens enregistrements), le contrôle
-recalcule la recherche anglaise locale, et un appel filtré par `edition`
-n'autorise alors rien.
-Une réponse à une question explicite de règles sans citation valide est
-remplacée par un message prudent. Sans index, ces questions ne reçoivent pas
-de règle inventée ; les jets de dés et autres demandes restent disponibles.
+### Garde-fou des citations
+
+L'IA cite par exemple *SRD 5.2.1 (EN), PDF p. 15* avec le lien officiel,
+`book-xphb.json, p. 78` ou `adventure-cos.json, section 3` pour les sources
+5etools, ou *Players_Handbook_2024.pdf, PDF p. 87* pour un PDF. Avant
+d'envoyer la réponse, le pont **vérifie chaque source et page citées par
+rapport aux appels de règles MCP faits pour cette réponse** : une
+`foundry_rules_search` ne vaut que pour les pages que son résultat structuré a
+listées (`results[].source_id` / `page`), une `foundry_rules_read_page` que pour
+la page réellement renvoyée (`{available:false}` ne vaut rien). Une requête
+française traduite par le MCP (`query_en`) ou une recherche filtrée par
+`edition` est donc reconnue à l'identique ; les extraits ne sont pas conservés.
+Comme les appels MCP dépendent du rôle, une page réservée au MJ ne peut jamais
+servir de preuve pour un joueur. Une réponse à une question explicite de règles
+sans citation, ou avec une citation non vérifiée, inventée ou mal formée (un
+SRD autre que 5.2.1, une URL de PDF fabriquée), est remplacée par un message
+prudent. Les jets de dés et autres demandes ne sont pas concernés.
 
 Il ne s'agit **pas d'une preuve de bonne interprétation** : une page peut
 être authentique mais mal comprise, et la détection des questions de règles
@@ -309,23 +249,8 @@ est volontairement prudente. Vérifie les arbitrages importants. Au besoin,
 > rejetée à tort (`unretrieved-citation`). Mettre `codemode: false` sur le
 > serveur MCP Foundry dans `opencode.json` force des appels directs vérifiables.
 
-Pour évaluer aussi le contenu, un **banc d'essai facultatif hors ligne de
-13 questions D&D 2024** est disponible :
-`npm run eval:rules -- --prompts`, puis
-`npm run eval:rules -- --responses /chemin/vers/reponses.jsonl`.
-Il détecte certaines confusions entre 2014 et 2024, contrôle les citations et
-les appels aux outils enregistrés, mais **une vérification humaine du sens de
-la réponse reste obligatoire**. Il ne contacte ni OpenCode ni Foundry et
-n'affecte pas la production. Voir le [guide d'évaluation (EN)](docs/RULES_EVALUATION.md).
-
-La commande **facultative** `npm run eval:rules:live -- --dry-run --model
-openrouter/fournisseur/modele` vérifie d'abord l'isolation. L'option
-`--execute --output .rules/resultats.jsonl` permet ensuite d'interroger le
-modèle OpenRouter réellement choisi, après export **explicite** de sa clé API.
-Le lanceur ne donne accès qu'au **SRD public anglais** et à ses outils de
-lecture : aucun accès Foundry ni aux PDF privés. Il peut occasionner des
-frais chez le fournisseur. La relecture humaine reste indispensable ; voir
-le [guide complet (EN)](docs/RULES_EVALUATION.md).
+**Limites :** le SRD ne contient **pas toutes** les règles 2024. Ce dépôt ne
+distribue, ne télécharge et n'indexe aucun livre.
 
 Attribution du SRD 5.2.1 (CC-BY-4.0) :
 
@@ -379,10 +304,7 @@ Voir la [checklist de release](docs/RELEASE_CHECKLIST.md).
 | `CHAT_LOOKBACK_MS` | `120000` | Chevauchement des requêtes incrémentales (ms) |
 | `STATE_FILE` | `.state/bridge-state.json` | Fichier local de reprise |
 | `RULES_CITATION_MODE` | `enforce` | Vérification des citations avant réponse ; `off` pour désactiver |
-| `RULES_INDEX_PATH` | `.rules/rules-index.json` | Chemin facultatif d'un index local |
-| `RULES_ACCESS_FILE` | `rules-private/access.json` | Classement des livres : règles pour tous / contenu réservé au MJ |
 | `RULES_ACCESS_ROLE` | `player` | Défaut pour un OpenCode manuel ; le pont le fixe automatiquement par expéditeur (ne pas laisser `gm` globalement) |
-| `RULES_SEARCH_METRICS` | `0` | `1` pour journaliser la durée et la taille des recherches dans les règles |
 
 Exemple pour un module MCP installé localement :
 
