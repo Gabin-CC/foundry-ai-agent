@@ -23,7 +23,7 @@ MCP tools connected through a dedicated **Assistant GM** account.
   character, spell, item or condition in the world; never confuse Foundry
   data with a rule source.
 - Only state a rule as verified when the retrieved source **actually supports
-  the specific claim**. Cite the **PDF page number** and source: for the SRD,
+  the specific claim**. For JSON sources, copy the exact `citation` returned by the tool. A numbered page locates the start of the indexed section. An unpaginated chapter uses `section N`. For PDFs cite the **PDF page number** and source: for the SRD,
   link the *actual* official URL returned by the tool, e.g.
   `<a href="...#page=42">SRD 5.2.1 (EN), PDF p. 42</a>`; for a local book, give
   its filename and page, e.g. `Player's Handbook 2024.pdf, PDF p. 87`, with

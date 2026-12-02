@@ -56,10 +56,10 @@ server.registerTool("list_rule_sources", {
 });
 
 server.registerTool("search_rules", {
-  description: "Search English rules in official D&D 2024 SRD 5.2.1 plus user-provided local PDF rulebooks; returns actual PDF page numbers, source names, excerpts, and links for official SRD pages. Search BEFORE answering a rules question in any language. Verify user-provided edition. No relevant passage means no verified answer.",
+  description: "Search English rules in official D&D 2024 SRD 5.2.1 plus user-provided local rulebooks; returns source locators, source names, excerpts, and links for official SRD pages. Search BEFORE answering a rules question in any language. Verify user-provided edition. No relevant passage means no verified answer.",
   inputSchema: {
     query: z.string().min(2).max(500).describe("English rule terms, e.g. 'grappled condition' or 'opportunity attack'"),
-    source: z.string().default("all").describe("'all', 'srd', or one PDF filename returned by list_rule_sources"),
+    source: z.string().default("all").describe("'all', 'srd', or one source ID returned by list_rule_sources"),
     limit: z.number().int().min(1).max(8).default(4)
   },
   annotations: { readOnlyHint: true, openWorldHint: false }
@@ -78,7 +78,7 @@ server.registerTool("search_rules", {
 });
 
 server.registerTool("read_rule_page", {
-  description: "Read an exact PDF page in bounded 6000-character windows. Specify source_id from search_rules; if next_offset is present, call again with offset to continue. User PDFs have no public web URL; cite filename and PDF page.",
+  description: "Read an indexed page or section in bounded 6000-character windows. Specify source_id from search_rules; if next_offset is present, call again with offset to continue. For JSON sources use the returned citation. For private PDFs cite filename and PDF page.",
   inputSchema: { page: z.number().int().min(1), source: z.string().default("srd"),
     offset: z.number().int().min(0).default(0) },
   annotations: { readOnlyHint: true, openWorldHint: false }
