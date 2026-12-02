@@ -9,8 +9,7 @@ import { loadFoundrySession } from "./lib/foundry-module.mjs";
 import { parseOpencodeEvents } from "./lib/opencode-events.mjs";
 import { checkOpencodeVersion, opencodeRunCommand } from "./lib/opencode-cli.mjs";
 import { createRulesReplyGuard } from "./lib/rules-guard.mjs";
-import { RULES_INDEX_FILENAME } from "./lib/rules.mjs";
-import { accessRole, accessPolicyRevision } from "./lib/rules-access.mjs";
+import { accessRole, createMcpRulesSourceLister, createPlayerRulesRevision } from "./lib/rules-access.mjs";
 
 const env = process.env;
 const AI_USER = env.AI_USER || "AI";
@@ -29,8 +28,10 @@ const CHAT_FILTER_MODE = env.CHAT_FILTER_MODE || "auto";
 const CHAT_RESYNC_MS = Number(env.CHAT_RESYNC_MS || 120000);
 const CHAT_LOOKBACK_MS = Number(env.CHAT_LOOKBACK_MS || 120000);
 const RULES_CITATION_MODE = env.RULES_CITATION_MODE || "enforce";
-const RULES_INDEX_PATH = env.RULES_INDEX_PATH || join(AGENT_DIR, ".rules", RULES_INDEX_FILENAME);
-const RULES_ACCESS_FILE = env.RULES_ACCESS_FILE || join(AGENT_DIR, "rules-private", "access.json");
+// Rules visibility comes from the Foundry MCP server, which owns the index.
+const playerRulesRevision = createPlayerRulesRevision({
+  listSources: createMcpRulesSourceLister({ url: env.FOUNDRY_MCP_URL, authB64: env.FOUNDRY_MCP_AUTH_B64 })
+});
 
 const run = promisify(execFile);
 
@@ -46,13 +47,13 @@ const FoundrySession = await loadFoundrySession(env.FOUNDRY_MCP_MODULE);
 async function askOpencode(prompt, sessionId, { role } = {}) {
   const access = accessRole(role);
   // V2 normally reuses a shared server whose MCP environment belongs to the
-  // first caller. Use a private server for each request so a player's rules
-  // tool can never inherit an earlier GM's rules access environment.
+  // first caller. Use a private server for each request so a player's
+  // X-Rules-Audience header can never be inherited from an earlier GM.
   const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId,
     standalone: true });
   const result = await run("script", ["-q", "-e", "-c", command, "/dev/null"],
-    { cwd: AGENT_DIR, env: { ...process.env, RULES_ACCESS_ROLE: access,
-      RULES_ACCESS_FILE }, maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
+    { cwd: AGENT_DIR, env: { ...process.env, RULES_ACCESS_ROLE: access },
+      maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
   const parsed = parseOpencodeEvents(raw, sessionId);
   if (!parsed.text || !parsed.sessionID) {
@@ -89,9 +90,8 @@ const bridge = new FoundryMessageBridge({
   maxReply: MAX_REPLY,
   maxConcurrent: MAX_CONCURRENT,
   ask: askOpencode,
-  getAccessRevision: () => accessPolicyRevision(RULES_ACCESS_FILE),
-  replyGuard: createRulesReplyGuard({ indexPath: RULES_INDEX_PATH,
-    accessPath: RULES_ACCESS_FILE, mode: RULES_CITATION_MODE }),
+  getAccessRevision: playerRulesRevision,
+  replyGuard: createRulesReplyGuard({ mode: RULES_CITATION_MODE }),
   fetchMessages: failedSince => chatReader.fetch(failedSince),
   sendReply: (toId, html) => session.doc("create", "ChatMessage", {
     data: [{ author: aiId, content: String(html).trim(), speaker: { alias: "AI" }, whisper: [toId] }],

@@ -44,8 +44,7 @@ whispers merely because the model backend changed.
    package first. Both use the `opencode` command. Check the V2 install path
    **as the same non-root user that runs the service**. For an offline setup
    you may pass `./install.sh --skip-opencode`, but startup still requires V2.
-3. Keep the existing `.env`, `.state/`, `.rules/` and `rules-private/`
-   directories. Ensure `OPENCODE_BIN` points to the V2 executable. No V1
+3. Keep the existing `.env` and `.state/` directories. Ensure `OPENCODE_BIN` points to the V2 executable. No V1
    conversation backup/import is required, since old sessions are deliberately
    abandoned. Do not delete `.state/`: it also holds Foundry chat cursors.
 4. With the service account's `PATH` and environment, run:
@@ -54,16 +53,11 @@ whispers merely because the model backend changed.
    npm ci
    npm run check:opencode:v2
    npm test
-   npm run eval:rules:live -- --dry-run --model openrouter/baidu/ernie-5.5-flash-preview:free
    ```
 
    The version check only runs `opencode --version`: no provider call,
    Foundry connection or MCP action. It rejects both V1 and untested V3.
-5. If an optional live SRD evaluation is desired, export a separate
-   `OPENROUTER_API_KEY` explicitly and run `--execute` following
-   [the evaluation guide](RULES_EVALUATION.md). This can incur provider costs;
-   it does not use production Foundry or commercial PDF data.
-6. Restart the service and test a Foundry whisper (sourced rule, unanswerable
+5. Restart the service and test a Foundry whisper (sourced rule, unanswerable
    rule, then a normal roll). Send a second whisper from the same player to
    verify that the **new V2 session** is reused. Review the logs.
 

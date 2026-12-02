@@ -10,8 +10,6 @@ npm-debug.log*
 
 # Miscellaneous
 .DS_Store
+# Former local rules index and private books (now owned by the Foundry MCP server)
 .rules/
-
-# Users' purchased/private rulebooks; only the instruction file is public.
-/rules-private/*
-!/rules-private/README.md
+/rules-private/

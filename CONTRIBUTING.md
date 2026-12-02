@@ -24,13 +24,10 @@ available in **English and French**.
 7. Write tests for fixes and behavior changes whenever possible, especially
    message ordering, session handling, and permission-sensitive operations.
 8. Prefer small dependencies and explain any new runtime requirement.
-9. When modifying D&D rules instructions or citations, update the
-   [SRD rules evaluation](docs/RULES_EVALUATION.md) if the relevant behavior
-   changes. Keep human-reviewed outcomes separate from pattern smoke checks;
-   do not use production or private chat transcripts as test fixtures.
-10. Do not invoke `npm run eval:rules:live -- --execute` in CI or as part of a
-    routine test run. It can call a paid provider; keep test coverage based on
-    synthetic OpenCode events and temporary SRD-only workspaces.
+9. The D&D rules index and its search belong to the Foundry MCP server
+   (`foundry-vtt-mcp-server`). When changing rules instructions or the
+   citation guard, test with synthetic Foundry MCP tool results; never use
+   book text, production or private chat transcripts as test fixtures.
 
 ## Local checks
 

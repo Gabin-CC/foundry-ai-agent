@@ -5,6 +5,23 @@ first stable GitHub release, published on November 26, 2026.
 
 ## [Unreleased]
 
+- **The rules index now belongs to the Foundry MCP server.** Remove the
+  local index, search, PDF extraction and private-library code
+  (`lib/rules*.mjs`, `rules-mcp.mjs`, `rules:setup`, `rules:optimize`,
+  `rules:init`, `rules-private/`, `rules-library/`) and the SRD evaluation
+  scripts that targeted the removed local rules server (`eval:rules`,
+  `eval:rules:live`, `eval/`). OpenCode keeps using the Foundry MCP
+  `rules_search` / `rules_read_page` / `rules_list_sources` tools with the
+  sender's `X-Rules-Audience`; the index is built by the MCP's
+  `rules-index/` pipeline. `RULES_INDEX_PATH`, `RULES_ACCESS_FILE` and
+  `RULES_SEARCH_METRICS` are no longer read by the bridge.
+- The citation guard works only from Foundry MCP results: a search counts for
+  the pages it listed and a page read for the page it returned
+  (`{available:false}` counts for nothing). Calls without a captured result
+  no longer fall back to a local recomputation.
+- The player conversation reset on visibility changes now compares the
+  sources that `rules_list_sources` returns to players (cached one minute)
+  instead of reading a local `access.json`.
 - The citation guard now accepts exactly the pages a Foundry MCP
   `rules_search` call returned in the current turn (source/page pairs read
   from the structured tool result; excerpts are not kept). A French query

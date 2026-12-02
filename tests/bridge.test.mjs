@@ -45,7 +45,7 @@ test("citation guard receives this turn's tool calls and replaces a reply before
   const calls = [];
   const bridge = buildBridge({ stateFile, messages, calls,
     asks: async () => ({ text: "<p>Unsupported ruling</p>", sessionID: "ses_rules",
-      ruleCalls: [{ name: "rules_search_rules", status: "completed", input: { query: "opportunity attack" } }] }),
+      ruleCalls: [{ name: "foundry_rules_search", status: "completed", input: { query: "opportunity attack" } }] }),
     replyGuard: async ({ question, reply, toolCalls, role }) => {
       assert.equal(question, "Quelle est la règle ?");
       assert.equal(reply, "<p>Unsupported ruling</p>");

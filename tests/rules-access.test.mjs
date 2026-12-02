@@ -1,58 +1,69 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { SOURCE_SHA256 } from "../lib/rules.mjs";
-import { accessPolicyRevision, accessRole, loadAccessPolicy, parseRulesAccessRole,
-  validateAccessPolicy, visibleRulesIndex } from "../lib/rules-access.mjs";
+import { accessRole, createMcpRulesSourceLister, createPlayerRulesRevision,
+  rulesSourcesRevision } from "../lib/rules-access.mjs";
 
-const phb = "Players_Handbook_2024.pdf";
-const adventure = "Vecna_Eve_of_Ruin.pdf";
-const index = { version: "5.2.1", pdf_sha256: SOURCE_SHA256,
-  private_sources: [phb, adventure].map(name => ({ name, sha256: "a".repeat(64) })),
-  pages: [
-    { source: "srd", language: "en", page: 3, text: "A public rule passage." },
-    { source: phb, language: "en", page: 25, text: "Player spellcasting rules." },
-    { source: adventure, language: "en", page: 47, text: "Secret final boss and campaign reveal." }
-  ] };
-
-test("two book categories: listed rules are public, all other books are GM content", () => {
-  const policy = { version: 1, rules_for_all: [phb] };
-  const player = visibleRulesIndex(index, policy, "player");
-  assert.deepEqual(player.private_sources.map(item => item.name), [phb]);
-  assert.deepEqual(player.pages.map(item => item.source), ["srd", phb]);
-  assert.equal(visibleRulesIndex(index, policy, "gm"), index);
-  const withoutConfig = visibleRulesIndex(index);
-  assert.deepEqual(withoutConfig.pages.map(item => item.source), ["srd"]);
-  assert.deepEqual(withoutConfig.private_sources, []);
+test("only GM and Assistant GM accounts get the GM rules audience", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, undefined].map(accessRole),
+    ["player", "player", "player", "gm", "gm", "player"]);
 });
 
-test("access policy validation rejects malformed or ambiguous classification", () => {
-  for (const policy of [null, { version: 1, rules_for_all: ["../gm.pdf"] },
-    { version: 1, rules_for_all: [phb, phb] },
-    { version: 1, rules_for_all: [], anything: "allow" },
-    { version: 2, rules_for_all: [] }]) {
-    assert.throws(() => validateAccessPolicy(policy), /Invalid rules access policy/);
-  }
-  assert.equal(accessRole(4), "gm");
-  assert.equal(accessRole(3), "gm");
-  assert.equal(accessRole(2), "player");
-  assert.equal(accessRole(undefined), "player");
-  assert.equal(parseRulesAccessRole(undefined), "player");
-  assert.throws(() => parseRulesAccessRole("admin"), /must be player or gm/);
+test("the player revision depends only on the set of visible source ids", () => {
+  const a = rulesSourcesRevision([{ id: "srd" }, { id: "book-xphb.json", edition: "2024" }]);
+  assert.equal(a, rulesSourcesRevision([{ id: "book-xphb.json" }, { id: "srd" }]));
+  assert.notEqual(a, rulesSourcesRevision([{ id: "srd" }, { id: "book-xphb.json" }, { id: "adventure-cos.json" }]));
+  assert.throws(() => rulesSourcesRevision({ content: [] }), /Unexpected/);
 });
 
-test("missing access file defaults to GM-only private books; explicit rules list is read", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "foundry-rule-access-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const path = join(dir, "access.json");
-  assert.deepEqual(await loadAccessPolicy(path), { version: 1, rules_for_all: [] });
-  await writeFile(path, JSON.stringify({ version: 1, rules_for_all: [phb] }));
-  assert.deepEqual((await loadAccessPolicy(path)).rules_for_all, [phb]);
-  const revision = await accessPolicyRevision(path);
-  await writeFile(path, JSON.stringify({ version: 1, rules_for_all: [phb, adventure] }));
-  assert.notEqual(await accessPolicyRevision(path), revision);
-  await writeFile(path, "{invalid");
-  await assert.rejects(loadAccessPolicy(path));
+test("the player revision is cached and survives a transient MCP failure", async () => {
+  let now = 0, calls = 0, sources = [{ id: "srd" }], fail = false;
+  const revision = createPlayerRulesRevision({ ttlMs: 1000, clock: () => now,
+    listSources: async () => { calls++; if (fail) throw new Error("down"); return sources; } });
+  const first = await revision();
+  assert.equal(await revision(), first);
+  assert.equal(calls, 1);
+  now = 2000; sources = [{ id: "srd" }, { id: "adventure-cos.json" }];
+  const second = await revision();
+  assert.notEqual(second, first);
+  now = 4000; fail = true;
+  assert.equal(await revision(), second, "a failed refresh keeps the last known revision");
+  const cold = createPlayerRulesRevision({ listSources: async () => { throw new Error("down"); } });
+  await assert.rejects(cold(), /down/, "without a known revision the message is retried later");
+});
+
+test("the MCP source lister requires the Foundry MCP URL", () => {
+  assert.throws(() => createMcpRulesSourceLister({}), /FOUNDRY_MCP_URL/);
+});
+
+test("the MCP source lister calls rules_list_sources as a player and follows next_page", async t => {
+  const { createServer } = await import("node:http");
+  const { Server } = await import("@modelcontextprotocol/sdk/server/index.js");
+  const { StreamableHTTPServerTransport } = await import("@modelcontextprotocol/sdk/server/streamableHttp.js");
+  const { CallToolRequestSchema, ListToolsRequestSchema } = await import("@modelcontextprotocol/sdk/types.js");
+  const seen = [];
+  const http = createServer(async (req, res) => {
+    seen.push({ audience: req.headers["x-rules-audience"], auth: req.headers.authorization });
+    const server = new Server({ name: "fake-foundry", version: "1" }, { capabilities: { tools: {} } });
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [] }));
+    server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+      const value = params.name === "rules_list_sources"
+        ? { page: 1, pages: 2, curseur_suivant: "ab:2", contenu: [{ id: "srd" }] }
+        : params.name === "next_page" && params.arguments.cursor === "ab:2"
+          ? { page: 2, pages: 2, curseur_suivant: null, contenu: [{ id: "book-xphb.json" }] }
+          : null;
+      return value ? { content: [{ type: "text", text: JSON.stringify(value) }] }
+        : { isError: true, content: [{ type: "text", text: "unexpected" }] };
+    });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on("close", () => { transport.close(); server.close(); });
+    await server.connect(transport);
+    await transport.handleRequest(req, res);
+  });
+  await new Promise(resolve => http.listen(0, "127.0.0.1", resolve));
+  t.after(() => http.close());
+  const list = createMcpRulesSourceLister({ url: `http://127.0.0.1:${http.address().port}/mcp`,
+    authB64: Buffer.from("AI:secret").toString("base64") });
+  assert.deepEqual(await list(), [{ id: "srd" }, { id: "book-xphb.json" }]);
+  assert.ok(seen.length > 0);
+  assert.ok(seen.every(item => item.audience === "player" && item.auth === `Basic ${Buffer.from("AI:secret").toString("base64")}`));
 });

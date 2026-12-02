@@ -37,9 +37,10 @@ whose access is appropriate for your group.
   separate from the unit tests.
 - Includes the sender's Foundry role in each request.
 - Uses Foundry MCP tools to retrieve data, roll dice, and interact with the world.
-- Uses the shared Foundry MCP's read-only D&D 2024 rules tools to retrieve
-  English SRD 5.2.1 passages with verifiable PDF page links, plus extra locally
-  supplied PDF rulebooks. The agent can explain those rules in French.
+- Uses the shared Foundry MCP's read-only D&D rules tools (SRD 5.2.1 and the
+  books indexed on the MCP server) with verifiable citations, and checks every
+  cited page against the lookups of that reply. The agent can explain those
+  rules in French.
 - Offers an English/French interactive installer; the runtime can answer in
   the language of the player, with French as the default.
 
@@ -55,8 +56,7 @@ Foundry whispers -> listen.mjs -> OpenCode -> Foundry MCP
 | --- | --- |
 | `listen.mjs` | Foundry chat polling, per-sender sessions, OpenCode bridge |
 | `opencode.json` | Model and remote Foundry MCP configuration |
-| `rules-mcp.mjs` | Legacy standalone search used by offline/live evaluation; not configured in production OpenCode |
-| `rules-private/` | Optional private rulebook PDFs (ignored by Git) |
+| `lib/rules-guard.mjs` | Citation guard over the Foundry MCP rules tool results |
 | `AGENTS.md` | Instructions for the in-game AI assistant |
 | `install.sh` | Interactive English/French installation |
 | `run.sh` | Load `.env` and start the bridge |
@@ -75,8 +75,8 @@ Foundry whispers -> listen.mjs -> OpenCode -> Foundry MCP
 - An API key for an OpenCode-compatible model provider, such as OpenRouter.
 - On Linux, `script` from util-linux is used by the current bridge to run
   OpenCode inside a pseudo-terminal.
-- For rules lookup: Poppler `pdftotext`, plus outbound HTTPS access to download
-  the official English SRD once (or a local copy of that same PDF).
+- For rules lookup: a Foundry MCP server with a configured rules index
+  (`foundry-vtt-mcp-server`); nothing is indexed locally.
 
 ## Installation
 
@@ -195,130 +195,65 @@ In Foundry, whisper to your dedicated assistant account:
 
 The assistant replies in a private chat message.
 
-## Grounded D&D 2024 rules (optional setup)
+## Grounded D&D 2024 rules
 
 The example `AGENTS.md` is configured for **D&D 2024, no house rules**. It
-instructs OpenCode to search the **English SRD 5.2.1** through Foundry's MCP
-server for every rules question, and to cite the actual official PDF page.
-Players can ask in French; the assistant searches English terms and explains
-the sourced rule in French. `foundry_rules_list_sources`, `foundry_rules_search`
-and `foundry_rules_read_page` are read-only. Use `foundry_search_compendium`
-to find game items, classes and spells, and `foundry_search_text` for world
-documents; neither is a substitute for a cited rules passage.
+instructs OpenCode to search the rules corpus of the **Foundry MCP server** for
+every rules question and to cite the actual source and page. Players can ask in
+French; the MCP converts French names to English with the installed
+translations and the assistant explains the sourced rule in French.
+`foundry_rules_list_sources`, `foundry_rules_search` and
+`foundry_rules_read_page` are read-only. Use `foundry_search_compendium` to find
+game items, classes and spells, and `foundry_search_text` for world documents;
+neither is a substitute for a cited rules passage.
 
-Run this once after `npm ci`, from the project directory:
-
-```bash
-# Debian/Ubuntu: sudo apt install poppler-utils
-npm run rules:setup
-```
-
-This downloads the **official English SRD 5.2.1** PDF and creates the searchable
-corpus at `.rules/rules-index.json`. The filename reflects that it can also
-contain privately indexed books and adventures. It does not download or use
-SRD 5.1 or the 2014 rules.
-To build without a download, use `npm run rules:setup -- --en /path/to/SRD_CC_v5.2.1.pdf`.
-Both the PDF and the generated index are ignored by Git. Keep the `.rules/`
-directory on deploy and ensure that the service account can **read** it.
-If you run as `foundry-agent` under systemd, create the directory as that user
-and run the setup command with that account (or arrange equivalent ownership).
-Set `RULES_INDEX_PATH` and `RULES_ACCESS_FILE` for the **Foundry MCP service**
-to point at the same generated files, and grant its service account read access
-to `.rules/rules-index.json`, `.rules/search-v1.json` and the policy, using a
-read-only group or ACL. Do not copy the PDFs or index to a public directory.
-Deploy the Foundry MCP PR before this agent change, then restart MCP and bridge.
-
-### Fast search in large libraries
-
-The **full indexed corpus** stays on disk; only retrieved excerpts enter the
-model's prompt. The Foundry MCP uses a precomputed lexical (BM25) lookup across
-short, overlapping passages. A search returns **4 excerpts by default**
-(at most 8), around 1,300 characters each. Reading a long PDF page returns
-at most **6,000 characters**
-at a time; the assistant can continue with `next_offset` when needed. GM
-searches slightly prefer the SRD and books classified as rules for everyone.
-
-`npm run rules:setup` now also writes the private
-`.rules/search-v1.json` lookup. **Already indexed thousands of PDF pages?**
-Generate only the faster lookup, without parsing or downloading a single PDF:
-
-```bash
-npm run rules:optimize
-```
-
-On installations created before this change, the same command also moves the
-legacy `.rules/srd-5.2.1.json` to `.rules/rules-index.json` **without changing
-its contents**. Until you run it, the bridge can still read the legacy name.
-The pinned official SRD PDF keeps its separate SRD-specific filename.
-
-Run it as the service account with write access to `.rules/`, then restart the
-MCP server. This sidecar is ignored by Git. An absent or stale sidecar falls back
-to building the same lookup in memory; no citations are invented. For optional
-timings in the MCP stderr log, set `RULES_SEARCH_METRICS=1` on the MCP service.
-Those logs do not contain players' search phrases or rule passages.
-
-### Add your own PDF rulebooks
-
-If you already own additional compatible official D&D 2024 rulebooks, put
-their readable PDF files in the categorized **`rules-private/`** tree. Run
-`npm run rules:init` (also run by the installer) and consult the committed
-[book placement catalog](rules-library/catalog.json). For example,
-`rules-private/01-rules-2024/core-rulebooks/Players_Handbook_2024.pdf`.
-Custom subdirectories are supported and legacy root-level PDFs remain valid.
-Keep PDF basenames unique; edition metadata is derived from standard folders
-and can be overridden with the existing MCP `editions.json`. Then re-run:
-
-```bash
-npm run rules:setup
-```
-
-This extends the same local index with the contents of those books. The Foundry
-rules MCP tools can list all sources, search them, and return the exact PDF
-page. Official SRD results include a clickable D&D Beyond PDF URL; private
-books are cited by **filename and PDF page** (without a fabricated web link).
-Only the instruction file in `rules-private/` is committed; PDFs and their
-indexed text are excluded from Git. The tool cannot independently verify
-whether a user-provided PDF is an official 2024 book, so add only sources
-appropriate to your game. See [private-rulebook instructions](rules-private/README.md)
-for details. There is no fixed PDF-count limit or arbitrary private-PDF size cap; large files may take
-longer to parse and require more resources. Re-index after adding, changing or
-removing books.
+**The rules index belongs to the Foundry MCP server.** This project no longer
+builds, stores or searches a local index: the official SRD 5.2.1, the indexed
+books and adventures, their edition (2014/2024) and the access policy (rules
+for everyone vs GM-only content) are configured on the MCP service
+(`RULES_INDEX_PATH`, `RULES_ACCESS_FILE`, `RULES_EDITIONS_FILE`). See the
+[foundry-vtt-mcp-server](https://github.com/Gabin-CC/foundry-vtt-mcp-server)
+documentation and its `rules-index/` build pipeline. A search returns 4 short
+excerpts by default (at most 8) and a page read at most 6,000 characters at a
+time; the full corpus never enters the model's prompt.
 
 ### Keep campaign spoilers GM-only
 
-Indexed PDFs have just two categories: **rules for everyone** and **GM
-content** (adventures, campaign plots, hidden encounters). Put the exact
-filenames of books you want players to consult in
-`rules-private/access.json` under `rules_for_all`. **Unlisted private PDFs are
-GM-only by default**; the SRD is always public. The Foundry MCP filters source
-lists, search results and direct page reads using the Foundry-authenticated role.
-Because the bridge uses a single Assistant GM account, `listen.mjs` additionally
-injects the trusted sender's `RULES_ACCESS_ROLE` into each isolated OpenCode
-run; the remote MCP reads it as an `X-Rules-Audience` header. Players cannot
-promote their own role, and the model cannot choose the header.
-Changing a classification resets that player's model context, but preserves
-their Foundry chat checkpoint. For an example and mixed-book limitations,
-see [private-book visibility](rules-private/README.md#two-categories-rules-for-everyone--gm-content).
+The MCP serves two categories: **rules for everyone** and **GM content**
+(adventures, campaign plots). It filters source lists, search results and page
+reads using the Foundry-authenticated role. Because the bridge uses a single
+Assistant GM account, `listen.mjs` injects the trusted sender's
+`RULES_ACCESS_ROLE` (`player` or `gm`) into each isolated OpenCode run, and
+`opencode.json` sends it to the MCP as the `X-Rules-Audience` header, which can
+only **reduce** the account's rights. Players cannot promote their own role,
+and the model cannot choose the header. Each OpenCode request runs standalone
+so a player never inherits a GM's MCP connection.
 
-**Privacy:** the books and index stay on the machine, but **relevant excerpts
-from them are sent to the configured AI model provider by OpenCode** when the
-assistant consults them. Do not add books whose license or your privacy
-requirements prohibit that use.
+Before a player's request, the bridge reads the sources visible to players
+(`rules_list_sources` with `X-Rules-Audience: player`, cached for a minute).
+When that list changes (for example, a book becomes GM-only), the player's model
+context is reset while their Foundry chat checkpoint is kept.
 
-The assistant can cite, for example, *SRD 5.2.1 (EN), PDF p. 15* with an
-official PDF link, or *Players_Handbook_2024.pdf, PDF p. 87*. The bridge now
-**checks the cited source and PDF page against successful rules MCP lookups
-performed for that specific reply**, then validates that the page exists in
-the local index visible to the asker. A search counts only for the pages its
-structured result actually listed (`results[].source_id` / `page`), so French
-queries translated by the Foundry MCP glossary (`query_en`) and
-`edition`-filtered searches are recognized exactly; the excerpts themselves
-are not retained. A direct page read counts for that page. When no structured
-result was captured (legacy recordings), the guard recomputes the local
-English search, and an `edition`-filtered call then authorizes nothing. An explicit rules question answered without a citation, or
-one with an unverified citation, receives a cautious fallback whisper instead.
-If the index is missing, explicit rules questions also fail closed; ordinary
-gameplay requests and rolls continue to work.
+**Privacy:** relevant excerpts of the consulted books are sent to the
+configured AI model provider by OpenCode. Index only books whose license and
+your privacy requirements allow that use.
+
+### Citation guard
+
+The assistant cites, for example, *SRD 5.2.1 (EN), PDF p. 15* with the official
+PDF link, `book-xphb.json, p. 78` or `adventure-cos.json, section 3` for
+5etools sources, or *Players_Handbook_2024.pdf, PDF p. 87* for a PDF. Before
+whispering, the bridge **checks every cited source and page against the Foundry
+MCP rules calls of that specific reply**: a `foundry_rules_search` counts only
+for the pages its structured result listed (`results[].source_id` / `page`),
+and a `foundry_rules_read_page` only for the page it actually returned
+(`{available:false}` counts for nothing). French queries translated by the MCP
+(`query_en`) and `edition`-filtered searches are therefore recognized exactly;
+excerpts are not retained. Because the MCP calls are role-scoped, a GM-only
+page can never become evidence for a player. An explicit rules question
+answered without a citation, or with an unverified, invented or malformed one
+(an SRD other than 5.2.1, a fabricated PDF URL), receives a cautious fallback
+whisper instead. Ordinary gameplay requests and rolls are not affected.
 
 This is a **citation provenance check**, not a proof that the model interpreted
 the passage correctly. Rule-question detection uses deliberately conservative
@@ -334,26 +269,8 @@ prompt-only behavior, set `RULES_CITATION_MODE=off` in `.env` and restart.
 > `unretrieved-citation`. Setting `codemode: false` on the Foundry MCP server in
 > `opencode.json` forces direct tool calls that the guard can verify.
 
-To measure rule-answer regressions separately, run the **optional offline
-13-case D&D 2024 benchmark** (`npm run eval:rules -- --prompts`, then
-`npm run eval:rules -- --responses /path/to/replies.jsonl`). It checks common
-2014/2024 mistakes, references, and any recorded tool provenance, while
-requiring **human source review** for semantic correctness. It does not invoke
-OpenCode, connect to Foundry or change the live service. See the
-[evaluation guide](docs/RULES_EVALUATION.md).
-
-An **explicit live-model evaluation** is also available: run
-`npm run eval:rules:live -- --dry-run --model openrouter/provider/model`
-to inspect its configuration, then use `--execute --output .rules/results.jsonl`
-with an explicitly exported `OPENROUTER_API_KEY` to collect real OpenCode
-answers. The runner uses a temporary **SRD-only** MCP and denies all other
-OpenCode tools; it never loads the production Foundry configuration or private
-rulebooks. Provider calls can cost money, and human source review is still
-required. [Full instructions](docs/RULES_EVALUATION.md).
-
-**Scope:** SRD 5.2.1 contains only part of the 2024 rules. The project does
-not ship or download any commercial books. Additional books are used **only
-when an operator explicitly places their PDFs in the local private folder or its subdirectories**.
+**Scope:** SRD 5.2.1 contains only part of the 2024 rules. This project does
+not ship, download or index any book.
 
 Attribution required for the source material:
 
@@ -407,10 +324,7 @@ restart. See [release checklist](docs/RELEASE_CHECKLIST.md).
 | `CHAT_LOOKBACK_MS` | `120000` | Overlap for incremental chat queries, in milliseconds |
 | `STATE_FILE` | `.state/bridge-state.json` | Local durable checkpoint file |
 | `RULES_CITATION_MODE` | `enforce` | Validate rule citations before replying; `off` disables the guard |
-| `RULES_INDEX_PATH` | `.rules/rules-index.json` | Optional custom local rules index path |
-| `RULES_ACCESS_FILE` | `rules-private/access.json` | Private rules-for-all / GM-only book classification |
 | `RULES_ACCESS_ROLE` | `player` | Safe default for **manual** OpenCode runs; `listen.mjs` overrides this per real sender (never set it to `gm` globally) |
-| `RULES_SEARCH_METRICS` | `0` | Set to `1` to log rules lookup duration, match count and output character count |
 
 For a locally installed MCP server, an example module setting is:
 
