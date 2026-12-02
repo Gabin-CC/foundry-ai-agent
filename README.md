@@ -373,6 +373,13 @@ If your Foundry/MCP version behaves unexpectedly, set `CHAT_FILTER_MODE=off`
 in `.env` and restart the bridge. This immediately restores the previous
 full-history polling behavior without resetting conversations or checkpoints.
 
+## Automatic deployment
+
+[`deploy/README.md`](deploy/README.md): a systemd timer deploys `main` every
+5 minutes (fast-forward only, refuses hand-modified checkouts, `npm test`,
+restart, health check, automatic rollback), and the one-time migration of an
+existing copied installation to a git checkout.
+
 ## Contributing
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow
