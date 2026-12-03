@@ -4,7 +4,7 @@
   "foundry_core": "14",
   "dnd5e_system_minimum": "6.1.0",
   "opencode_major": 2,
-  "mcp_client_commit": "3cd8744160e4f8e3476fbb8b3c5b486f1209efa2",
+  "mcp_client_commit": "2b98876f88870e991d74ee7c813832bd3e11e7eb",
   "workspace_modules": {
     "foundryvtt-dnd5e-fr": "1.14.0",
     "campagnes-fr": "1.1.2",

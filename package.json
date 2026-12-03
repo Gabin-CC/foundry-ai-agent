@@ -1,6 +1,6 @@
 {
   "name": "foundry-ai-agent",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Foundry VTT chat-to-OpenCode bridge: an AI assistant that answers whispers and accesses Foundry through MCP.",
   "type": "module",
   "private": true,
@@ -21,6 +21,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "4.6.7",
-    "foundry-vtt-mcp-server": "git+https://github.com/Gabin-CC/foundry-vtt-mcp-server.git#3cd8744160e4f8e3476fbb8b3c5b486f1209efa2"
+    "foundry-vtt-mcp-server": "git+https://github.com/Gabin-CC/foundry-vtt-mcp-server.git#2b98876f88870e991d74ee7c813832bd3e11e7eb"
   }
 }

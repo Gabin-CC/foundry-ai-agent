@@ -43,13 +43,11 @@ server have different responsibilities; verify both on a real installation.
 - [ ] For the V2-only breaking change, verify a preexisting V1 checkpoint
       drops only old session IDs, keeps chat progress and creates **new** V2
       conversations. A second restart should then reuse those V2 sessions.
-- [ ] Confirm OpenCode provider errors do not send an error whisper or advance
-      the chat checkpoint; a recovered request is retried.
+- [ ] Confirm interrupted OpenCode execution produces an uncertainty warning and never automatically replays possible mutations.
 - [ ] Confirm timestamp-filtered polling is either verified as supported or
       automatically falls back to full polling, with no lost whispers.
 - [ ] Inspect logs for errors, accidental credential disclosure and duplicate
-      effects. Delivery is at least once, so a crash at an unlucky moment
-      can still repeat a request.
+      effects. Verify the intent journal and stable reply marker; distributed exactly-once execution is not guaranteed.
 
 ## Repository and publication
 
@@ -68,7 +66,7 @@ server have different responsibilities; verify both on a real installation.
 - [ ] Before tagging, replace `Unreleased` in the **target changelog version**
       with its actual publication date, remove any draft/pre-publication
       wording from the target release notes and commit both changes.
-- [ ] Confirm the `v0.2.0` tag does not already exist; create it only on the
+- [ ] Confirm the target version tag does not already exist; create it only on the
       final verified release commit, not an older branch head.
 - [ ] Only after the live checks, publish the GitHub release. The repository
       is already public; preparation alone does not create a tag or release.
@@ -83,3 +81,10 @@ running two copies of the bridge against the same assistant at once.
 ## Cross-repository compatibility gate
 
 Before a release, record the exact server commit used by the installed client, actual remote MCP version and commit, Foundry core/system versions, OpenCode version, module versions and rules policy revision. If FOUNDRY_MCP_MODULE overrides the pinned dependency, verify the deployed path and rerun smoke tests against that combination. A process being active is not proof of a functioning dialogue. Do not promote a release with a failed functional smoke check.
+
+## 0.3.0 publication gate
+
+- [ ] Complete `docs/PLAYER_ISOLATION.md` on the actual service host.
+- [ ] Confirm personal player credentials, isolated state, denied GM tools and real GM/player whispers.
+- [ ] Confirm branch protections, successful exact-commit CI, actual deployed compatibility and isolated recovery drill.
+- [ ] Record these results before tagging or publishing.

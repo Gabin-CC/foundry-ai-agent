@@ -10,10 +10,7 @@ utilise les outils MCP de Foundry, puis répond dans le chat privé en HTML.
 > en charge. Les anciennes conversations V1 ne sont pas migrées ; les curseurs
 > du chat Foundry sont conservés. Voir [le passage à V2](docs/OPENCODE_V2.md).
 
-Le pont est conçu pour un **groupe de joueurs de confiance**. Par défaut,
-tous les joueurs peuvent interroger l'assistant. Les consignes réservant les
-outils MJ au MJ et aux assistants MJ reposent sur le modèle : elles ne
-constituent pas une restriction technique des permissions.
+Le pont est conçu pour un **groupe de joueurs de confiance**. Les joueurs doivent disposer d'identifiants MCP personnels et d'un environnement OpenCode isolé via Bubblewrap. Aucun repli sur le compte MJ. Voir [PLAYER_ISOLATION.md](docs/PLAYER_ISOLATION.md).
 
 ![Exemple d'échange avec l'agent IA dans Foundry](assets/agent-demo.png)
 
@@ -201,18 +198,7 @@ caractères : le corpus complet n'entre jamais dans le contexte de l'IA.
 
 Le MCP distingue **règles pour tous** et **contenu MJ** (aventures, intrigues)
 et filtre la liste des livres, les recherches et la lecture des pages selon le
-rôle Foundry. Le pont se connecte en Assistant MJ : pour chaque message, il
-déduit le rôle du véritable expéditeur et le transmet (`RULES_ACCESS_ROLE`,
-`player` ou `gm`) à une exécution OpenCode isolée ; `opencode.json` l'envoie au
-MCP dans l'en-tête `X-Rules-Audience`, qui ne peut que **réduire** les droits
-du compte. L'en-tête est fixé par le pont, jamais par le modèle. En exécution
-OpenCode manuelle, le défaut `RULES_ACCESS_ROLE=player` reste restrictif.
-
-Avant la demande d'un joueur, le pont lit les sources visibles par les joueurs
-(`rules_list_sources` avec `X-Rules-Audience: player`, en cache une minute).
-Si cette liste change (un livre devient réservé au MJ, par exemple), le
-contexte IA du joueur est réinitialisé, mais son point de reprise du chat
-Foundry est conservé.
+rôle Foundry. Le pont vérifie l'identité MCP personnelle du joueur et isole son processus OpenCode. Les droits et la révision des sources sont vérifiés avant et après chaque demande ; les changements réinitialisent la conversation sans perdre le curseur du chat.
 
 **Confidentialité importante :** les **extraits retrouvés sont transmis par
 OpenCode à ton fournisseur IA** pour générer les réponses. N'indexe que des
@@ -316,8 +302,7 @@ FOUNDRY_MCP_MODULE=/opt/foundry-vtt-mcp-server/src/foundry.mjs
 
 - Ne versionne jamais `.env` ni de véritables identifiants.
 - Donne au compte Foundry uniquement les droits nécessaires à ton groupe.
-- Les consignes de rôle de `AGENTS.md` ne sont pas un contrôle des permissions
-  au niveau des outils MCP.
+- Les droits du joueur sont contrôlés par le MCP avec ses identifiants personnels. La recette de l'isolation Linux sur le serveur reste obligatoire.
 - Le contrôle vérifie la provenance des citations et l'existence des pages,
   mais pas la justesse de l'interprétation d'une règle.
 - L'exemple systemd utilise un compte non privilégié. `.env`, `.state/` et
@@ -329,14 +314,8 @@ FOUNDRY_MCP_MODULE=/opt/foundry-vtt-mcp-server/src/foundry.mjs
   historiques. Ensuite, la reprise s'effectue à partir du dernier message
   traité **pour chaque joueur**. Les anciens fichiers d'état sont repris
   automatiquement. Conserve le répertoire `.state/` entre les déploiements et assure-toi
-  que le compte du service peut y écrire. Il ne contient pas les messages,
-  seulement leurs identifiants et ceux des sessions OpenCode.
-- La livraison est **au moins une fois**, et non exactement une fois : un
-  plantage entre l'envoi d'une réponse et l'enregistrement du point de reprise
-  peut entraîner une réponse ou une action MCP en double.
-- Une erreur OpenCode ne valide pas le message : celui-ci est réessayé à la
-  prochaine interrogation, sans chuchotement d'erreur. Une erreur de fournisseur
-  persistante doit être résolue pour débloquer la file de ce joueur.
+  que le compte du service peut y écrire. Le journal peut conserver une réponse privée en attente de livraison.
+- Une intention est enregistrée avant l'exécution, puis la réponse avant son envoi. Une action incertaine n'est pas rejouée automatiquement. Un identifiant stable limite les doubles réponses, sans garantir une transaction exactement une fois. Les échecs persistants doivent être traités par l'opérateur.
 - Le pont vérifie d'abord le résultat d'une requête temporelle sur des
   messages réels. Il n'active les lectures incrémentales que si les
   identifiants correspondent. Une relecture complète est réalisée toutes
