@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { playerCredentials, playerEnvironment, verifyPlayerIdentity } from "./lib/player-identity.mjs";
+import { sendIdempotentReply } from "./lib/reply-delivery.mjs";
 import { promisify } from "node:util";
 import { FoundryMessageBridge } from "./lib/bridge.mjs";
 import { ChatHistoryReader } from "./lib/chat-reader.mjs";
@@ -109,10 +110,7 @@ const bridge = new FoundryMessageBridge({
   getAccessRevision: playerRulesRevision,
   replyGuard: createRulesReplyGuard({ mode: RULES_CITATION_MODE }),
   fetchMessages: failedSince => chatReader.fetch(failedSince),
-  sendReply: (toId, html) => session.doc("create", "ChatMessage", {
-    data: [{ author: aiId, content: String(html).trim(), speaker: { alias: "AI" }, whisper: [toId] }],
-    modifiedTime: Date.now()
-  })
+  sendReply: (toId, html, requestId) => sendIdempotentReply(session, aiId, toId, html, requestId)
 });
 
 await bridge.initialize();
