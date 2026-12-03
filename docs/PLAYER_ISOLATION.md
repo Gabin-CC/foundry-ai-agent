@@ -43,3 +43,13 @@ document denial, and role downgrade. Confirm that no player can invoke GM
 tools. If namespaces are unavailable, leave player execution disabled until
 a separate worker/service boundary is provisioned. Do not treat unit tests
 as proof of host isolation.
+
+### Read-only preflight
+
+From the candidate checkout, as the actual agent service user (not root),
+run `node scripts/check-player-sandbox.mjs` with the same
+`AGENT_DIR`, `FOUNDRY_PLAYER_STATE_DIR` and `OPENCODE_PLAYER_BIN` settings.
+It checks a synthetic host file, the agent .env path, host PID visibility,
+private home writability and the real OpenCode binary version. It uses no
+provider calls or Foundry mutations. Run it before enabling player requests;
+then complete the real whisper checks above.
