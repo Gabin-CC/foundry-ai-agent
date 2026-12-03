@@ -70,3 +70,9 @@ allowlist. Set `RECEIPT_TOOL_PROFILE=focused` for the read-only
 canonical progression/read tools, hidden maintenance tools and the existing
 shared-GM rules-only boundary. It does not invoke mutating tools. Use the
 isolated-world write acceptance separately before changing production defaults.
+
+Focused acceptance checks the **exact** reviewed discovery contract (22 player,
+43 GM/Assistant GM, and 4 shared-GM rules-only tools). It reports missing,
+unexpected and duplicate tool names and fails on any mismatch, not just an
+incorrect count. The check is not a runtime allowlist. When the MCP discovery
+contract intentionally changes, review and update this acceptance reference.

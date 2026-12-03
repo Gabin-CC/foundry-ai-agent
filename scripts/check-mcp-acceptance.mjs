@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { playerCredentials } from "../lib/player-identity.mjs";
+import { FOCUSED_PLAYER, FOCUSED_GM, SHARED_RULES_ONLY, compareToolSurface, describeSurfaceMismatch } from "../lib/mcp-profile-acceptance.mjs";
 const env = process.env;
 class AcceptanceError extends Error {}
 let stage = "configuration";
@@ -63,14 +64,9 @@ async function main(){
       need(label==="gm"?gmRole(role(identity)):playerRole(role(identity))&&identity.id===player,"Unexpected authenticated identity");
       const advertised=(await client.listTools()).tools.map(x=>x.name);
       if(focused){
-        for(const name of ["progress_actor","edit_actor","validate_actor","get_document","search_compendium"])
-          need(advertised.includes(name),"Focused tool missing: "+name);
-        for(const name of ["advance","multiclass_actor","audit_translation","diagnose_2024_sources","gm_permissions","gm_patch_items","gm_sync_items","gm_check_ids"])
-          need(!advertised.includes(name),"Maintenance tool advertised: "+name);
-        if(label==="player"){
-          for(const name of ["create_documents","update_documents","delete_documents","add_from_compendium","give_loot","upload_file"])
-            need(!advertised.includes(name),"GM tool advertised to player: "+name);
-        }else need(advertised.includes("give_loot"),"GM acquisition tool missing");
+        const result=compareToolSurface(advertised,label==="gm"?FOCUSED_GM:FOCUSED_PLAYER);
+        need(result.ok,describeSurfaceMismatch(label+" focused discovery",result));
+        console.log(label+": exact focused discovery "+result.count+"/"+result.expected_count);
       }
       const sources=await rows("rules_list_sources");
       need(sources.length>0&&sources.every(x=>/^[a-f0-9]{64}$/.test(x.revision||"")&&x.revision===sources[0].revision),"Missing or mixed rules revision");
@@ -105,7 +101,8 @@ async function main(){
   stage = "shared GM rules-only checks";
   await withClient(shared,"player",async({client,call})=>{
     const names=(await client.listTools()).tools.map(x=>x.name);
-    need(names.includes("rules_search")&&names.every(x=>["rules_search","rules_list_sources","rules_read_page","next_page"].includes(x)),"Shared GM player scope not rules-only");
+    const result=compareToolSurface(names,SHARED_RULES_ONLY);
+    need(result.ok,describeSurfaceMismatch("Shared GM rules-only discovery",result));
     need((await call("world_info")).denied===true,"Shared GM player world call was not denied");
   });
   console.log("PASS: MCP "+expectedVersion+", "+counts.gm+" GM / "+counts.player+" player sources; shared GM scope rules-only.");
