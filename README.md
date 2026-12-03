@@ -330,8 +330,7 @@ FOUNDRY_MCP_MODULE=/opt/foundry-vtt-mcp-server/src/foundry.mjs
 
 - Never commit `.env` or real credentials. `.gitignore` excludes `.env`.
 - Use a dedicated Foundry account with only the access your group needs.
-- The assistant's role-aware rules currently rely on the model following
-  `AGENTS.md`; the bridge does not enforce tool-level authorization.
+- Player requests require verified personal MCP identities and the isolated Bubblewrap runtime; no GM fallback. Verify the actual host using `docs/PLAYER_ISOLATION.md`.
 - The citation gate verifies lookup provenance and page identity, but cannot
   establish semantic accuracy or detect every implicit rules question.
 - The service example uses a dedicated, unprivileged system user. Its `.env`,
@@ -344,14 +343,8 @@ FOUNDRY_MCP_MODULE=/opt/foundry-vtt-mcp-server/src/foundry.mjs
   Existing state files from the original global-checkpoint implementation are
   migrated automatically.
   Keep the `.state/` directory across deployments, and ensure the service
-  account can write to it. The state contains message IDs and OpenCode session
-  IDs, but not chat content.
-- Delivery is **at least once**, not exactly once: a crash after sending a
-  reply but before saving its checkpoint may cause a duplicate response or
-  repeated MCP action when restarting.
-- On OpenCode errors, a player's request remains unacknowledged and is retried
-  rather than sending a misleading error whisper. Repair persistent provider
-  errors to unblock that player's queued requests.
+  account can write to it. The state may temporarily contain private pending replies; protect it.
+- Persist intent before execution and reply before delivery. Do not replay uncertain mutations. Stable request markers limit duplicate whispers; exactly-once is not guaranteed. Persistent access or delivery failures require operator attention.
 - The bridge first fetches the chat history and checks an actual timestamp
   query against it. Only if the returned IDs match does it enable incremental
   queries. It also performs a complete rescan every two minutes by default,

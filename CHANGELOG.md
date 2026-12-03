@@ -5,6 +5,13 @@ first stable GitHub release, published on November 26, 2026.
 
 ## [Unreleased]
 
+## [0.3.0] - Unreleased
+
+- Breaking: personal player credentials and Linux Bubblewrap isolation, no GM fallback.
+- Durable request journal, no automatic replay of uncertain mutations.
+- Edition-aware citations, corpus revisions and complete HTML replies.
+- Exact-commit CI deployment gate and updated MCP client pin.
+
 - **The rules index now belongs to the Foundry MCP server.** Remove the
   local index, search, PDF extraction and private-library code
   (`lib/rules*.mjs`, `rules-mcp.mjs`, `rules:setup`, `rules:optimize`,
@@ -20,15 +27,13 @@ first stable GitHub release, published on November 26, 2026.
   (`{available:false}` counts for nothing). Calls without a captured result
   no longer fall back to a local recomputation.
 - The player conversation reset on visibility changes now compares the
-  sources that `rules_list_sources` returns to players (cached one minute)
+  sources and revisions that `rules_list_sources` returns to players
   instead of reading a local `access.json`.
 - The citation guard now accepts exactly the pages a Foundry MCP
   `rules_search` call returned in the current turn (source/page pairs read
   from the structured tool result; excerpts are not kept). A French query
   translated by the MCP glossary (`query_en`) or a search filtered by
-  `edition` is therefore recognized. Without a captured result, the local
-  search is still recomputed, but an edition-filtered call then authorizes
-  nothing.
+  `edition` is therefore recognized. Without a captured result, no page is authorized.
 - Rename the combined SRD/private-book corpus from the misleading
   `.rules/srd-5.2.1.json` to `.rules/rules-index.json`. Keep legacy-path
   read compatibility and migrate the existing file with `rules:optimize`,
