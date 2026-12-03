@@ -60,3 +60,13 @@ production PTY-launcher checks. ANSI and CRLF version output is supported;
 missing or ambiguous version output fails closed. Set `OPENCODE_PLAYER_BIN`
 to the real system executable if detection is inappropriate. A passed
 preflight is not a passed personal-credential check or a real player whisper.
+
+## Focused MCP profile acceptance
+
+The agent follows the authenticated server's advertised tools, not a legacy
+allowlist. Set `RECEIPT_TOOL_PROFILE=focused` for the read-only
+`npm run smoke:acceptance` check when testing a server configured with
+`MCP_TOOL_PROFILE=focused`. It checks actual personal player and GM discovery,
+canonical progression/read tools, hidden maintenance tools and the existing
+shared-GM rules-only boundary. It does not invoke mutating tools. Use the
+isolated-world write acceptance separately before changing production defaults.

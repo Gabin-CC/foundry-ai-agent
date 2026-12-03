@@ -46,6 +46,8 @@ async function main(){
   const forbidden=required("RECEIPT_GM_SOURCE"), shared=required("FOUNDRY_MCP_AUTH_B64");
   const book=env.RECEIPT_2024_SOURCE || "book-xphb.json";
   const expectedVersion=env.RECEIPT_MCP_VERSION||cfg.remote_mcp_version;
+  const focused=env.RECEIPT_TOOL_PROFILE==="focused";
+  need(env.RECEIPT_TOOL_PROFILE===undefined||focused||env.RECEIPT_TOOL_PROFILE==="legacy","Unsupported acceptance profile");
   stage = "personal player credential configuration";
   const personal=await playerCredentials(required("FOUNDRY_PLAYER_AUTH_FILE"),player);
   need(personal && personal!==shared,"Missing distinct personal credentials");
@@ -59,6 +61,17 @@ async function main(){
       need(info?.world?.id===world,"Unexpected world");
       const identity=info.connecte_en_tant_que||info.connected_as;
       need(label==="gm"?gmRole(role(identity)):playerRole(role(identity))&&identity.id===player,"Unexpected authenticated identity");
+      const advertised=(await client.listTools()).tools.map(x=>x.name);
+      if(focused){
+        for(const name of ["progress_actor","edit_actor","validate_actor","get_document","search_compendium"])
+          need(advertised.includes(name),"Focused tool missing: "+name);
+        for(const name of ["advance","multiclass_actor","audit_translation","diagnose_2024_sources","gm_permissions","gm_patch_items","gm_sync_items","gm_check_ids"])
+          need(!advertised.includes(name),"Maintenance tool advertised: "+name);
+        if(label==="player"){
+          for(const name of ["create_documents","update_documents","delete_documents","add_from_compendium","give_loot","upload_file"])
+            need(!advertised.includes(name),"GM tool advertised to player: "+name);
+        }else need(advertised.includes("give_loot"),"GM acquisition tool missing");
+      }
       const sources=await rows("rules_list_sources");
       need(sources.length>0&&sources.every(x=>/^[a-f0-9]{64}$/.test(x.revision||"")&&x.revision===sources[0].revision),"Missing or mixed rules revision");
       if(revision)need(revision===sources[0].revision,"Corpus changed during acceptance");else revision=sources[0].revision;

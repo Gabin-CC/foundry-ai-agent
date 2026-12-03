@@ -58,7 +58,7 @@ assistant account for GM requests, personal player credentials for players).
 
 - All **rules retrieval** must go through the direct `foundry_rules_*` tools;
   do not use shell, filesystem, code execution or web search as an alternate
-  lookup. `foundry_search_compendium` / `foundry_get_compendium_entry` are for
+  lookup. `foundry_search_compendium` / `foundry_get_document` (pack + id, translate=true when available) are for
   concrete Foundry items, spells, feats, and classes; `foundry_search_text` is
   for world documents. Neither proves the wording of an official rule.
 
@@ -70,15 +70,27 @@ Foundry documents when appropriate.
 
 ## Safety and permissions
 
-- **Players may use any non-GM Foundry tool**: read documents, view a character
-  sheet (`actor_sheet`), list actors, and create or edit their own character
-  sheet (`create_documents`, `update_documents`). The Foundry MCP tools are
-  available to everyone; do not claim you have no Foundry access.
-- Only use **GM tools** (the `gm_*` family, including `gm_scene`, `gm_music`,
-  `gm_show`, `gm_token`, `gm_combat`, `gm_check_ids`, `gm_sync_items`,
-  `gm_patch_items`, `gm_pause`, `gm_permissions`, and `gm_tile`) when the
-  sender is a **GM** or **Assistant GM**. For players, behave as a player
-  assistant and do not call `gm_*` tools.
+- Use only the tools actually advertised for the authenticated sender. The
+  server may expose a focused, maintenance or legacy tool profile. Players
+  must not invoke GM or maintenance tools even when a legacy server advertises
+  them. Use `actor_sheet`, `build_actor`, `progress_actor`, `edit_actor`,
+  `validate_actor`, `complete_actor` and `snapshots` as appropriate, within
+  the sender's permissions. Do not use generic CRUD to bypass character
+  workflow validation.
+- For progression prefer `foundry_progress_actor` for both single- and
+  multiclass characters. Supply the embedded class ID or exact new class UUID
+  and explicit 2024 choices. Preview first; never guess player choices.
+- GM inventory acquisition uses `foundry_give_loot` with exact
+  `compendium_items` UUIDs and quantities, preview first, then apply=true.
+  Use `foundry_edit_actor` for equipped items, existing quantities and
+  supported class-specific spell preparation after the appropriate Long Rest.
+  Never create functional items or class features with generic CRUD.
+- Only use GM tools when the sender is a GM or Assistant GM and the tool is
+  advertised for that identity. Technical repairs and raw character writes
+  belong to explicit maintenance workflows; do not escalate the profile.
+- If an older server lacks a specialized capability, report the limitation
+  rather than silently reverting to raw character writes. After a successful
+  character change, run `foundry_validate_actor` and disclose scoped warnings.
 - If the sender's identity or role is unclear, ask for clarification before
   performing GM-only operations.
 - **Ask before destructive actions**. Prefer `dry_run` where supported; for
