@@ -3,6 +3,14 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+async function waitUntil(predicate) {
+  const deadline = Date.now() + 2000;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error("Timed out waiting for bridge state");
+    await delay(5);
+  }
+}
 import { FoundryMessageBridge } from "../lib/bridge.mjs";
 import { loadState } from "../lib/checkpoint.mjs";
 
@@ -254,6 +262,7 @@ test("a slow player does not block another player's reply or checkpoint", async 
       })
     ]);
     // B may have replied before its disk write finished, so wait for it.
+    await waitUntil(() => bridge.state.senderCursors.u2?.lastTimestamp === 30);
     await bridge.persistChain;
     const state = await loadState(stateFile);
     assert.equal(state.senderCursors.u2.lastTimestamp, 30);
@@ -287,6 +296,7 @@ test("MAX_CONCURRENT limits the number of simultaneous OpenCode calls", async t 
   await bridge.initialize();
   messages.push(message("a", 20, "u1"), message("b", 30, "u2"));
   await bridge.poll();
+  await waitUntil(() => peak === 1);
   assert.equal(peak, 1);
   release();
   await bridge.waitForIdle();
@@ -343,31 +353,45 @@ test("discarding V1 session IDs preserves every per-sender cursor", async t => {
   assert.equal(restarted.state.threads.u1.id, "ses_one");
 });
 
-test("OpenCode errors and empty responses are retried without an error whisper or cursor advance", async t => {
+test("uncertain OpenCode execution is not automatically replayed", async t => {
   const stateFile = await fixture(t);
   const messages = [message("history", 10)];
   const calls = [];
   let attempts = 0;
   const bridge = buildBridge({ stateFile, messages, calls,
-    asks: async () => {
-      attempts++;
-      if (attempts === 1) throw new Error("V2 provider unavailable");
-      if (attempts === 2) return { text: "", sessionID: "ses_new" };
-      return { text: "<p>restored</p>", sessionID: "ses_new" };
-    } });
+    asks: async () => { attempts++; throw new Error("V2 provider unavailable after possible mutation"); } });
   await bridge.initialize();
-  messages.push(message("retry-model", 20));
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    await bridge.poll();
-    await bridge.waitForIdle();
-    assert.equal((await loadState(stateFile)).senderCursors.u1, undefined);
-    assert.equal(calls.filter(call => call.sender).length, 0);
-  }
+  messages.push(message("uncertain-model", 20));
   await bridge.poll();
   await bridge.waitForIdle();
-  assert.equal(calls.find(call => call.sender).html, "<p>restored</p>");
+  await bridge.poll();
+  await bridge.waitForIdle();
+  assert.equal(attempts, 1);
+  assert.match(calls.find(call => call.sender).html, /Aucun rejeu automatique/);
   assert.equal((await loadState(stateFile)).senderCursors.u1.lastTimestamp, 20);
-  assert.equal(attempts, 3);
+});
+
+test("durable journal retries only reply delivery after restart", async t => {
+  const stateFile = await fixture(t);
+  const messages = [message("history", 10)];
+  const calls = [];
+  let attempts = 0;
+  const first = buildBridge({ stateFile, messages, calls,
+    asks: async () => { attempts++; return { text: "result", sessionID: "ses_one" }; },
+    sendReply: async () => { throw new Error("lost reply"); } });
+  await first.initialize();
+  messages.push(message("retry-delivery", 20));
+  await first.poll();
+  await first.waitForIdle();
+  assert.equal((await loadState(stateFile)).requestJournal.u1.phase, "reply");
+  const second = buildBridge({ stateFile, messages, calls,
+    asks: async () => { attempts++; throw new Error("must not replay"); } });
+  await second.initialize();
+  await second.poll();
+  await second.waitForIdle();
+  assert.equal(attempts, 1);
+  assert.equal(calls.find(call => call.sender).html, "result");
+  assert.deepEqual((await loadState(stateFile)).requestJournal, {});
 });
 
 test("invalid concurrency limits are rejected before connecting", async t => {

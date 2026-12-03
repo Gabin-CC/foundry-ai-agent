@@ -12,10 +12,9 @@ tools, and replies privately in Foundry's HTML chat format.
 > checkpoints are preserved. See [OpenCode V2 setup](docs/OPENCODE_V2.md).
 
 The bridge is designed for a **trusted group of players and Game Masters**.
-By default, any player can whisper to the assistant. The prompt asks it to
-reserve GM tools for GMs and Assistant GMs; this is guidance, **not an
-enforced permission boundary**. Deploy it only with a Foundry/MCP account
-whose access is appropriate for your group.
+Player requests require personal MCP credentials and a separate Linux
+bubblewrap runtime. GM requests use the dedicated assistant account. See
+[the player isolation runbook](docs/PLAYER_ISOLATION.md) before deployment.
 
 ![Example exchange with the AI agent in Foundry](assets/agent-demo.png)
 
@@ -221,18 +220,13 @@ time; the full corpus never enters the model's prompt.
 
 The MCP serves two categories: **rules for everyone** and **GM content**
 (adventures, campaign plots). It filters source lists, search results and page
-reads using the Foundry-authenticated role. Because the bridge uses a single
-Assistant GM account, `listen.mjs` injects the trusted sender's
-`RULES_ACCESS_ROLE` (`player` or `gm`) into each isolated OpenCode run, and
-`opencode.json` sends it to the MCP as the `X-Rules-Audience` header, which can
-only **reduce** the account's rights. Players cannot promote their own role,
-and the model cannot choose the header. Each OpenCode request runs standalone
-so a player never inherits a GM's MCP connection.
-
-Before a player's request, the bridge reads the sources visible to players
-(`rules_list_sources` with `X-Rules-Audience: player`, cached for a minute).
-When that list changes (for example, a book becomes GM-only), the player's model
-context is reset while their Foundry chat checkpoint is kept.
+reads using the Foundry-authenticated role. The bridge verifies a player's personal MCP identity, selects the player profile,
+and launches OpenCode in a separate filesystem/PID namespace. The player child
+never receives GM credentials, GM session files or the bridge's project tree.
+The rules audience can only reduce the authenticated user's rights. The bridge
+checks the sender's current role and rules source revision before and after each
+request; a changed role or visible-source list resets the conversation. See the
+[deployment runbook](docs/PLAYER_ISOLATION.md) for limitations.
 
 **Privacy:** relevant excerpts of the consulted books are sent to the
 configured AI model provider by OpenCode. Index only books whose license and
