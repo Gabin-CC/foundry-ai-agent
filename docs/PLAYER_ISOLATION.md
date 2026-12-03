@@ -1,0 +1,45 @@
+# Player isolation deployment (breaking change)
+
+GM requests continue to use the configured GM/Assistant GM account. Player
+requests require their own Foundry Basic credentials, never the GM secret.
+The bridge verifies the exact sender ID and role through world_info.
+
+## Host preparation
+
+- Install Linux bubblewrap (`apt install bubblewrap` on Debian), verify
+  unprivileged user/PID namespaces are supported in the LXC. Do not weaken
+  host isolation merely to make this work.
+- Install OpenCode V2 system-wide, e.g. /usr/local/bin/opencode. The executable
+  and its dependencies must be visible under /usr, /bin or /lib. Set
+  OPENCODE_PLAYER_BIN if needed. Do not bind the GM home or checkout.
+- Create a service-owned mode-0700 player state directory outside the
+  checkout, e.g. /var/lib/foundry-agent/player-sessions. Set
+  FOUNDRY_PLAYER_STATE_DIR. Each sender and visible-source revision gets
+  its own directory; previous player session IDs are invalidated once.
+- Provision FOUNDRY_PLAYER_AUTH_FILE as a service-owned mode-0600 JSON file
+  outside the repository. Map Foundry user IDs to Base64 of their personal
+  username:password. Base64 is not encryption. Never use a GM account or
+  commit the file. No player credentials or sandbox means no player execution.
+- Ensure OPENROUTER_API_KEY and OPENCODE_MODEL are set in the service
+  environment. Other provider authentication is not passed through implicitly.
+
+The sandbox mounts only the system runtime, basic DNS/CA configuration,
+opencode.json and AGENTS.md as read-only, plus a private writable player home.
+It uses a fresh PID namespace and does not mount the GM environment, home,
+checkpoint, other players' sessions or host /proc. It keeps network access
+for the provider and MCP: this is not network segmentation, and the host
+must not expose unauthenticated privileged services on that network.
+OpenCode's player tool permissions and MCP authorization remain mandatory.
+No unsandboxed fallback is allowed. A sandbox launch error must be resolved
+on the host, not by sharing credentials or relaxing mounts.
+
+## Before enabling production player requests
+
+Validate the sandbox as the actual service account in the LXC. Verify OpenCode
+V2 launches, provider authentication works and the player cannot read host
+.env, checkpoint or other session files. Then send a GM and a player whisper:
+rules query, personal character access, GM-only source denial, cross-player
+document denial, and role downgrade. Confirm that no player can invoke GM
+tools. If namespaces are unavailable, leave player execution disabled until
+a separate worker/service boundary is provisioned. Do not treat unit tests
+as proof of host isolation.

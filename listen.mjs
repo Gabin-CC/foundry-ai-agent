@@ -2,7 +2,8 @@
 // See README.md for configuration and checkpoint/restart behavior.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { playerCredentials, playerEnvironment, verifyPlayerIdentity } from "./lib/player-identity.mjs";
+import { playerCredentials, verifyPlayerIdentity } from "./lib/player-identity.mjs";
+import { playerSandbox, playerBinary } from "./lib/player-sandbox.mjs";
 import { promisify } from "node:util";
 import { FoundryMessageBridge } from "./lib/bridge.mjs";
 import { ChatHistoryReader } from "./lib/chat-reader.mjs";
@@ -46,24 +47,37 @@ console.error(`[agent] verified OpenCode ${info.version} (V2 only)`);
 const FoundrySession = await loadFoundrySession(env.FOUNDRY_MCP_MODULE);
 
 // The OpenCode V2 CLI emits newline-delimited JSON inside this PTY.
-async function askOpencode(prompt, sessionId, { role, sender } = {}) {
+async function askOpencode(prompt, sessionId, { role, sender, accessRevision } = {}) {
   const access = accessRole(role);
   // V2 normally reuses a shared server whose MCP environment belongs to the
   // first caller. Use a private server for each request so a player's
   // X-Rules-Audience header can never be inherited from an earlier GM.
-  let childEnv = { ...process.env, RULES_ACCESS_ROLE: access };
+  let execution;
   if (access === "player") {
-    const auth = await playerCredentials(env.FOUNDRY_PLAYER_AUTH_FILE, sender);
-    if (!auth || !await verifyPlayerIdentity(env.FOUNDRY_MCP_URL, auth, sender)) {
+    let auth;
+    try {
+      auth = await playerCredentials(env.FOUNDRY_PLAYER_AUTH_FILE, sender);
+      if (!auth || !await verifyPlayerIdentity(env.FOUNDRY_MCP_URL, auth, sender)) return { blocked: true };
+      const command = opencodeRunCommand({ binary: playerBinary(env), prompt, sessionId,
+        standalone: true, agent: "foundry-player" });
+      execution = await playerSandbox({ env, auth, sender, revision: accessRevision, project: AGENT_DIR, command });
+    } catch {
+      console.error("[agent] player credentials or sandbox configuration unavailable");
       return { blocked: true };
     }
-    childEnv = playerEnvironment(process.env, auth);
+  } else {
+    const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId, standalone: true });
+    execution = { binary: "script", args: ["-q", "-e", "-c", command, "/dev/null"],
+      env: { ...process.env, RULES_ACCESS_ROLE: access } };
   }
-  const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId,
-    standalone: true, ...(access === "player" ? { agent: "foundry-player" } : {}) });
-  const result = await run("script", ["-q", "-e", "-c", command, "/dev/null"],
-    { cwd: AGENT_DIR, env: childEnv,
-      maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
+  let result;
+  try {
+    result = await run(execution.binary, execution.args,
+      { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
+  } catch {
+    // Never log provider stderr, credentials, or the full prompt in execFile errors.
+    throw new Error("OpenCode execution failed; no unsandboxed player fallback");
+  }
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
   const parsed = parseOpencodeEvents(raw, sessionId);
   if (!parsed.text || !parsed.sessionID) {
