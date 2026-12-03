@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "reference_only": true,
+  "foundry_core": "14",
+  "dnd5e_system_minimum": "6.1.0",
+  "opencode_major": 2,
+  "mcp_client_commit": "f213a22cc74837f393e647267081d00a8c43efa0",
+  "workspace_modules": {
+    "foundryvtt-dnd5e-fr": "1.14.0",
+    "campagnes-fr": "1.1.2",
+    "correctifs-dnd5e-2024": "1.0.0"
+  },
+  "note": "Reference matrix for testing, not verified deployed versions or full compatibility certification."
+}
