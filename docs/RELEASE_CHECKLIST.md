@@ -79,3 +79,7 @@ Before replacing a running deployment, preserve its `.env` and `.state/`
 directory and record the previous commit. On failure, restore the previous
 commit and its dependencies (`npm ci`) while keeping those two paths. Avoid
 running two copies of the bridge against the same assistant at once.
+
+## Cross-repository compatibility gate
+
+Before a release, record the exact server commit used by the installed client, actual remote MCP version and commit, Foundry core/system versions, OpenCode version, module versions and rules policy revision. If FOUNDRY_MCP_MODULE overrides the pinned dependency, verify the deployed path and rerun smoke tests against that combination. A process being active is not proof of a functioning dialogue. Do not promote a release with a failed functional smoke check.
