@@ -13,7 +13,8 @@
     "test": "node --test tests/*.test.mjs",
     "check:opencode:v2": "node scripts/check-opencode-v2.mjs",
     "check:release": "node scripts/check-release.mjs",
-    "smoke:foundry": "bash scripts/smoke-test.sh"
+    "smoke:foundry": "bash scripts/smoke-test.sh",
+    "smoke:acceptance": "node scripts/check-mcp-acceptance.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -21,6 +22,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "4.6.7",
-    "foundry-vtt-mcp-server": "git+https://github.com/Gabin-CC/foundry-vtt-mcp-server.git#2b98876f88870e991d74ee7c813832bd3e11e7eb"
+    "foundry-vtt-mcp-server": "git+https://github.com/Gabin-CC/foundry-vtt-mcp-server.git#08ad8ae6ce29b14d9829dbd54d90a6d200044282"
   }
 }

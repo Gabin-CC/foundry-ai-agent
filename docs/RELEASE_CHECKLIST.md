@@ -88,3 +88,7 @@ Before a release, record the exact server commit used by the installed client, a
 - [ ] Confirm personal player credentials, isolated state, denied GM tools and real GM/player whispers.
 - [ ] Confirm branch protections, successful exact-commit CI, actual deployed compatibility and isolated recovery drill.
 - [ ] Record these results before tagging or publishing.
+
+## Repeatable remote MCP acceptance
+
+As the actual agent service account, load the service environment locally (never paste credentials into chat or logs). Run `npm run smoke:acceptance` with `RECEIPT_WORLD_ID`, `RECEIPT_PLAYER_ID`, `RECEIPT_GM_SOURCE` (an exact private source ID), the existing `FOUNDRY_MCP_URL`, `FOUNDRY_MCP_AUTH_B64` and `FOUNDRY_PLAYER_AUTH_FILE`. Optional: `RECEIPT_GM_COUNT`, `RECEIPT_PLAYER_COUNT`, `RECEIPT_2024_SOURCE` (defaults to book-xphb.json), comma-separated `RECEIPT_ACTOR_IDS` for scoped audits, `RECEIPT_MCP_VERSION` (default reference). The check is read-only and logs no credentials, character IDs or excerpts. Run the separate sandbox preflight and real whisper tests; do not treat this as proof of end-to-end agent behavior.
