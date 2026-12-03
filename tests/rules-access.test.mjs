@@ -15,7 +15,7 @@ test("the player revision depends only on the set of visible source ids", () => 
   assert.throws(() => rulesSourcesRevision({ content: [] }), /Unexpected/);
 });
 
-test("the player revision is cached and survives a transient MCP failure", async () => {
+test("the player revision is cached but fails closed on a refresh error", async () => {
   let now = 0, calls = 0, sources = [{ id: "srd" }], fail = false;
   const revision = createPlayerRulesRevision({ ttlMs: 1000, clock: () => now,
     listSources: async () => { calls++; if (fail) throw new Error("down"); return sources; } });
@@ -26,7 +26,7 @@ test("the player revision is cached and survives a transient MCP failure", async
   const second = await revision();
   assert.notEqual(second, first);
   now = 4000; fail = true;
-  assert.equal(await revision(), second, "a failed refresh keeps the last known revision");
+  await assert.rejects(revision(), /down/, "a failed refresh must not resume old context");
   const cold = createPlayerRulesRevision({ listSources: async () => { throw new Error("down"); } });
   await assert.rejects(cold(), /down/, "without a known revision the message is retried later");
 });

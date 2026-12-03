@@ -101,3 +101,7 @@ deploy now with `systemctl start foundry-deploy@foundry-agent.service`; retry a
 failed commit with `foundry-deploy --config /etc/foundry-deploy/foundry-agent.env --force`;
 roll back by reverting the commit on GitHub. Never edit files in
 `/opt/foundry-ai-agent` that are tracked by git.
+
+### Exact-commit CI gate
+
+Update the installed root-owned deploy script and `/etc/foundry-deploy/*.env` together. Set REQUIRE_CI=1, CI_REPO and CI_WORKFLOW as in the example. Pending, failed or unavailable CI leaves the checkout unchanged; --force does not bypass this gate. Public GitHub API access is required. The shared script matches the MCP implementation. A service liveness check is not a functional dialogue test; run a real smoke test with the intended deployment configuration before release.

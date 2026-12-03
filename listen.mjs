@@ -2,6 +2,9 @@
 // See README.md for configuration and checkpoint/restart behavior.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { playerCredentials, verifyPlayerIdentity } from "./lib/player-identity.mjs";
+import { playerSandbox, playerBinary } from "./lib/player-sandbox.mjs";
+import { sendIdempotentReply } from "./lib/reply-delivery.mjs";
 import { promisify } from "node:util";
 import { FoundryMessageBridge } from "./lib/bridge.mjs";
 import { ChatHistoryReader } from "./lib/chat-reader.mjs";
@@ -30,6 +33,7 @@ const CHAT_LOOKBACK_MS = Number(env.CHAT_LOOKBACK_MS || 120000);
 const RULES_CITATION_MODE = env.RULES_CITATION_MODE || "enforce";
 // Rules visibility comes from the Foundry MCP server, which owns the index.
 const playerRulesRevision = createPlayerRulesRevision({
+  ttlMs: 0,
   listSources: createMcpRulesSourceLister({ url: env.FOUNDRY_MCP_URL, authB64: env.FOUNDRY_MCP_AUTH_B64 })
 });
 
@@ -44,16 +48,37 @@ console.error(`[agent] verified OpenCode ${info.version} (V2 only)`);
 const FoundrySession = await loadFoundrySession(env.FOUNDRY_MCP_MODULE);
 
 // The OpenCode V2 CLI emits newline-delimited JSON inside this PTY.
-async function askOpencode(prompt, sessionId, { role } = {}) {
+async function askOpencode(prompt, sessionId, { role, sender, accessRevision } = {}) {
   const access = accessRole(role);
   // V2 normally reuses a shared server whose MCP environment belongs to the
   // first caller. Use a private server for each request so a player's
   // X-Rules-Audience header can never be inherited from an earlier GM.
-  const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId,
-    standalone: true });
-  const result = await run("script", ["-q", "-e", "-c", command, "/dev/null"],
-    { cwd: AGENT_DIR, env: { ...process.env, RULES_ACCESS_ROLE: access },
-      maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
+  let execution;
+  if (access === "player") {
+    let auth;
+    try {
+      auth = await playerCredentials(env.FOUNDRY_PLAYER_AUTH_FILE, sender);
+      if (!auth || !await verifyPlayerIdentity(env.FOUNDRY_MCP_URL, auth, sender)) return { blocked: true };
+      const command = opencodeRunCommand({ binary: playerBinary(env), prompt, sessionId,
+        standalone: true, agent: "foundry-player" });
+      execution = await playerSandbox({ env, auth, sender, revision: accessRevision, project: AGENT_DIR, command });
+    } catch {
+      console.error("[agent] player credentials or sandbox configuration unavailable");
+      return { blocked: true };
+    }
+  } else {
+    const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId, standalone: true });
+    execution = { binary: "script", args: ["-q", "-e", "-c", command, "/dev/null"],
+      env: { ...process.env, RULES_ACCESS_ROLE: access } };
+  }
+  let result;
+  try {
+    result = await run(execution.binary, execution.args,
+      { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
+  } catch {
+    // Never log provider stderr, credentials, or the full prompt in execFile errors.
+    throw new Error("OpenCode execution failed; no unsandboxed player fallback");
+  }
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
   const parsed = parseOpencodeEvents(raw, sessionId);
   if (!parsed.text || !parsed.sessionID) {
@@ -83,6 +108,12 @@ const chatReader = new ChatHistoryReader({
 const bridge = new FoundryMessageBridge({
   aiId,
   usersById,
+  getSenderInfo: async id => {
+    const current = await session.doc("get", "User", { query: { _id: id } });
+    const user = current.find(u => u._id === id);
+    if (!user || ![1, 2, 3, 4].includes(user.role)) throw new Error("Sender permissions unavailable");
+    return { name: user.name, role: user.role };
+  },
   allowedSenders: ALLOW,
   stateFile: STATE_FILE,
   resetMs: RESET_MS,
@@ -93,10 +124,7 @@ const bridge = new FoundryMessageBridge({
   getAccessRevision: playerRulesRevision,
   replyGuard: createRulesReplyGuard({ mode: RULES_CITATION_MODE }),
   fetchMessages: failedSince => chatReader.fetch(failedSince),
-  sendReply: (toId, html) => session.doc("create", "ChatMessage", {
-    data: [{ author: aiId, content: String(html).trim(), speaker: { alias: "AI" }, whisper: [toId] }],
-    modifiedTime: Date.now()
-  })
+  sendReply: (toId, html, requestId) => sendIdempotentReply(session, aiId, toId, html, requestId)
 });
 
 await bridge.initialize();
