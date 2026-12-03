@@ -5,7 +5,9 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { playerCredentials } from "../lib/player-identity.mjs";
 const env = process.env;
-const need = (condition,message) => { if (!condition) throw new Error(message); };
+class AcceptanceError extends Error {}
+let stage = "configuration";
+const need = (condition,message) => { if (!condition) throw new AcceptanceError(message); };
 const required = key => { need(typeof env[key]==="string" && env[key].trim(), "Missing "+key); return env[key]; };
 const role = value => String(value?.role || "").toLowerCase();
 const gmRole = r => ["mj","mj assistant","gm","assistant gm","gamemaster"].includes(r);
@@ -44,11 +46,13 @@ async function main(){
   const forbidden=required("RECEIPT_GM_SOURCE"), shared=required("FOUNDRY_MCP_AUTH_B64");
   const book=env.RECEIPT_2024_SOURCE || "book-xphb.json";
   const expectedVersion=env.RECEIPT_MCP_VERSION||cfg.remote_mcp_version;
+  stage = "personal player credential configuration";
   const personal=await playerCredentials(required("FOUNDRY_PLAYER_AUTH_FILE"),player);
   need(personal && personal!==shared,"Missing distinct personal credentials");
   const counts={}, ids={};
   let revision;
   for (const [label,auth,audience] of [["gm",shared,"gm"],["player",personal,"player"]]){
+    stage = label + " MCP checks";
     await withClient(auth,audience,async ({client,call,rows})=>{
       need(client.getServerVersion()?.version===expectedVersion,"Remote MCP version mismatch");
       const info=(await call("world_info")).value;
@@ -85,6 +89,7 @@ async function main(){
     });
   }
   need([...ids.player].every(id=>ids.gm.has(id)),"Player sources not subset of GM");
+  stage = "shared GM rules-only checks";
   await withClient(shared,"player",async({client,call})=>{
     const names=(await client.listTools()).tools.map(x=>x.name);
     need(names.includes("rules_search")&&names.every(x=>["rules_search","rules_list_sources","rules_read_page","next_page"].includes(x)),"Shared GM player scope not rules-only");
@@ -93,4 +98,4 @@ async function main(){
   console.log("PASS: MCP "+expectedVersion+", "+counts.gm+" GM / "+counts.player+" player sources; shared GM scope rules-only.");
   console.log("Read-only MCP acceptance only. Real OpenCode whispers, namespace preflight, backup recovery and branch protections remain separate.");
 }
-try{await main();}catch{console.error("FAIL: MCP acceptance did not complete. Check local configuration and the last successful stage; no credentials or private content logged.");process.exitCode=1;}
+try{await main();}catch(error){console.error("FAIL: MCP acceptance at "+stage+(error instanceof AcceptanceError ? ": "+error.message : " (local configuration or transport failure)")+". No credentials or private content logged.");process.exitCode=1;}

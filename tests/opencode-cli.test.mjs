@@ -34,3 +34,12 @@ test("V2 OpenCode command quotes prompts safely and forwards a V2 session only w
   assert.match(isolated, /^'opencode' '--standalone' 'run' '--format' 'json' '--agent' 'foundry-player'/);
   assert.throws(() => opencodeRunCommand({ prompt: "Hello", agent: "player; echo unsafe" }), /Malformed/);
 });
+
+test("version parser accepts formatted PTY and stderr version lines, rejects unrelated or ambiguous versions", async () => {
+  assert.equal(parseOpencodeVersion("\u001b[32m2.4.2\u001b[0m\r\n").version, "2.4.2");
+  assert.equal(parseOpencodeVersion("startup warning\r\nOpenCode version v2.4.2\r\n").major, 2);
+  assert.throws(() => parseOpencodeVersion("dependency 2.4.2 unavailable"), /parse/);
+  assert.throws(() => parseOpencodeVersion("1.19.6\n2.4.2"), /parse/);
+  const v = await checkOpencodeVersion("/custom/opencode", {invoke: async () => ({stdout:"",stderr:"v2.4.2\r\n"})});
+  assert.equal(v.version,"2.4.2");
+});
