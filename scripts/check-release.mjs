@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateRelease } from "../lib/release-check.mjs";
+import { validateRelease, validateMcpPin } from "../lib/release-check.mjs";
 
 const project = fileURLToPath(new URL("..", import.meta.url));
 const read = name => readFileSync(join(project, name), "utf8");
@@ -29,6 +29,8 @@ const problems = validateRelease({
   notes: read(`docs/RELEASE_NOTES_v${manifest.version}.md`),
   trackedPaths
 });
+
+problems.push(...validateMcpPin(manifest, lockfile, JSON.parse(read("docs/compatibility.json"))));
 
 if (problems.length) {
   for (const problem of problems) console.error(`[release] FAIL: ${problem}`);

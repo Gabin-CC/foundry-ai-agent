@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isSensitiveTrackedPath, validateRelease } from "../lib/release-check.mjs";
+import { isSensitiveTrackedPath, validateRelease, validateMcpPin } from "../lib/release-check.mjs";
 
 const valid = {
   version: "0.2.0",
@@ -26,4 +26,16 @@ test("sensitive local state and credential paths are rejected", () => {
   }
   assert.equal(isSensitiveTrackedPath(".env.example"), false);
   assert.deepEqual(validateRelease({ ...valid, trackedPaths: ["README.md", ".state/state.json"] }).length, 1);
+});
+
+test("MCP pin matches package spec, lockfile and reference version", () => {
+  const name = "foundry-vtt-mcp-server", pin = "a".repeat(40);
+  const spec = "git+https://example.invalid/repo.git#" + pin;
+  const manifest = {dependencies:{[name]:spec}};
+  const lock = {packages:{"":{dependencies:{[name]:spec}},["node_modules/"+name]:{resolved:spec,version:"2.0.0"}}};
+  const reference = {mcp_client_commit:pin,mcp_client_package_version:"2.0.0"};
+  assert.deepEqual(validateMcpPin(manifest,lock,reference),[]);
+  assert.equal(validateMcpPin(manifest,lock,{...reference,mcp_client_commit:"b".repeat(40)}).length,1);
+  assert.equal(validateMcpPin(manifest,lock,{...reference,mcp_client_package_version:"1.0.0"}).length,1);
+  assert.equal(validateMcpPin(manifest,{packages:{}},reference).length,1);
 });
