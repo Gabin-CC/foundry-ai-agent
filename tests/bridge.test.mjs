@@ -3,6 +3,14 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+async function waitUntil(predicate) {
+  const deadline = Date.now() + 2000;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error("Timed out waiting for bridge state");
+    await delay(5);
+  }
+}
 import { FoundryMessageBridge } from "../lib/bridge.mjs";
 import { loadState } from "../lib/checkpoint.mjs";
 
@@ -254,6 +262,7 @@ test("a slow player does not block another player's reply or checkpoint", async 
       })
     ]);
     // B may have replied before its disk write finished, so wait for it.
+    await waitUntil(() => bridge.state.senderCursors.u2?.lastTimestamp === 30);
     await bridge.persistChain;
     const state = await loadState(stateFile);
     assert.equal(state.senderCursors.u2.lastTimestamp, 30);
@@ -287,6 +296,7 @@ test("MAX_CONCURRENT limits the number of simultaneous OpenCode calls", async t 
   await bridge.initialize();
   messages.push(message("a", 20, "u1"), message("b", 30, "u2"));
   await bridge.poll();
+  await waitUntil(() => peak === 1);
   assert.equal(peak, 1);
   release();
   await bridge.waitForIdle();
