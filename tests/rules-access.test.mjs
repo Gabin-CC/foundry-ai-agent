@@ -8,9 +8,12 @@ test("only GM and Assistant GM accounts get the GM rules audience", () => {
     ["player", "player", "player", "gm", "gm", "player"]);
 });
 
-test("the player revision depends only on the set of visible source ids", () => {
+test("the player revision depends on visible source ids, editions and corpus revision", () => {
   const a = rulesSourcesRevision([{ id: "srd" }, { id: "book-xphb.json", edition: "2024" }]);
-  assert.equal(a, rulesSourcesRevision([{ id: "book-xphb.json" }, { id: "srd" }]));
+  assert.equal(a, rulesSourcesRevision([{ id: "book-xphb.json", edition: "2024" }, { id: "srd" }]));
+  assert.notEqual(a, rulesSourcesRevision([{ id: "book-xphb.json", edition: "2014" }, { id: "srd" }]));
+  assert.notEqual(rulesSourcesRevision([{ id: "srd", revision: "a".repeat(64) }]), rulesSourcesRevision([{ id: "srd", revision: "b".repeat(64) }]));
+  assert.throws(() => rulesSourcesRevision([{ id: "srd", revision: "a".repeat(64) }, { id: "book-xphb.json", revision: "b".repeat(64) }]), /Inconsistent/);
   assert.notEqual(a, rulesSourcesRevision([{ id: "srd" }, { id: "book-xphb.json" }, { id: "adventure-cos.json" }]));
   assert.throws(() => rulesSourcesRevision({ content: [] }), /Unexpected/);
 });

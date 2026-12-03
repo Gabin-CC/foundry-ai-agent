@@ -424,3 +424,17 @@ test("failed replies extend the next chat query back to the failed timestamp", a
   assert.equal(fetchArguments[2], 20);
   assert.equal((await loadState(stateFile)).senderCursors.u1.lastTimestamp, 20);
 });
+
+test("oversized HTML reply is validated in full and not cut inside a tag or citation", async t => {
+  const stateFile = await fixture(t);
+  const messages = [message("history", 10)];
+  const calls = [];
+  const full = "<p>" + "x".repeat(4500) + "</p>";
+  const bridge = buildBridge({ stateFile, messages, calls, asks: async () => ({ text: full, sessionID: "ses_one" }),
+    replyGuard: async ({reply}) => { assert.equal(reply,full); return reply; } });
+  await bridge.initialize();
+  messages.push(message("long-reply",20));
+  await bridge.poll(); await bridge.waitForIdle();
+  assert.match(calls.find(c => c.sender)?.html,/Réponse trop longue/);
+  assert.equal((await loadState(stateFile)).threads.u1,undefined);
+});

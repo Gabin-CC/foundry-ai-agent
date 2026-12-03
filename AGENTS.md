@@ -100,3 +100,8 @@ Foundry documents when appropriate.
   `<br>` for line breaks, and `<p>` for paragraphs.
 - Do **not** use Markdown (`**bold**`, `#`, `-`) in the response.
 - Do not wrap the HTML in Markdown code fences.
+
+The citation gate checks the returned edition for mechanical questions. Do not
+cite 2014, unknown-edition or adventure sources as mechanical 2024 evidence.
+Keep the complete HTML reply within the bridge's MAX_REPLY limit; place the
+essential citations in the same concise response, not in a truncated appendix.

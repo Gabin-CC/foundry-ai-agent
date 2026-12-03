@@ -11,9 +11,9 @@ const BOOK = "book-xphb.json";
 const ADVENTURE = "adventure-cos.json";
 const SECTION = 1000000;
 const search = (...pages) => ({ name: "foundry_rules_search", status: "completed",
-  input: { query: "opportunity attack" }, pages: pages.map(([source, page]) => ({ source, page })) });
-const read = (source, page) => ({ name: "foundry_rules_read_page", status: "completed",
-  input: { source, page }, page: { source, page } });
+  input: { query: "opportunity attack" }, pages: pages.map(([source, page, edition = "2024"]) => ({ source, page, edition })) });
+const read = (source, page, edition = "2024") => ({ name: "foundry_rules_read_page", status: "completed",
+  input: { source, page }, page: { source, page, edition } });
 const searchCall = search(["srd", 15]);
 const privateCall = read(book, 87);
 const official = `<p>An Opportunity Attack uses a Reaction. <a href="${SRD_URL}#page=15">SRD 5.2.1 (EN), PDF p. 15</a></p>`;
@@ -129,7 +129,7 @@ test("a GM-only page is evidence only when the role-scoped MCP returned it", () 
   // OpenCode calls the MCP with X-Rules-Audience: for a player, the MCP
   // refuses GM-only books ({available:false}) and leaves them out of searches.
   const campaign = "Vecna_Eve_of_Ruin.pdf";
-  const question = "Quelle est la règle de Vecna ?";
+  const question = "Quelle est l’histoire de Vecna dans cette aventure ?";
   const reply = `<p>${campaign}, PDF p. 44</p>`;
   const playerRead = toolEvent("foundry_rules_read_page", { source: campaign, page: 44 },
     JSON.stringify({ available: false, note: "Page unavailable or inaccessible; do not cite it." }));
@@ -144,7 +144,7 @@ test("a GM-only page is evidence only when the role-scoped MCP returned it", () 
 test("a French query found by the MCP through its FR->EN glossary is accepted", () => {
   const question = "Quelle est la règle pour les attaques d'opportunité ?";
   const calls = toolEvent("foundry_rules_search", { query: "attaque d'opportunité" }, mcpSearchOutput([["srd", 15]]));
-  assert.deepEqual(calls[0].pages, [{ source: "srd", page: 15 }]);
+  assert.deepEqual(calls[0].pages, [{ source: "srd", page: 15, edition: "2024" }]);
   assert.equal(JSON.stringify(calls).includes("placeholder excerpt"), false, "excerpts are not kept");
   assert.deepEqual(validateRulesReply({ question, reply: official, toolCalls: calls }),
     { ok: true, reason: "verified-reference" });
@@ -162,7 +162,7 @@ test("an edition-filtered search counts only the pages the MCP returned", () => 
     toolCalls: [{ ...filtered, pages: [] }] }), { ok: false, reason: "unretrieved-citation" });
   assert.deepEqual([...collectedEvidence([filtered])], []);
   assert.equal(validateRulesReply({ question, reply: privateReply,
-    toolCalls: [{ ...filtered, pages: [{ source: book, page: 87 }] }] }).ok, true);
+    toolCalls: [{ ...filtered, pages: [{ source: book, page: 87, edition: "2014" }] }] }).ok, false);
 });
 
 test("returned pages count only from completed, successful, structured results", () => {
@@ -179,9 +179,9 @@ test("returned pages count only from completed, successful, structured results",
   assert.equal(searchResultPages("No matching passage in the indexed sources."), null);
   assert.deepEqual(searchResultPages(JSON.stringify([{ source_id: "srd", page: 16 }])), [{ source: "srd", page: 16 }]);
   assert.deepEqual(searchResultPages(JSON.stringify({ page: 1, pages: 2, contenu: JSON.parse(mcpSearchOutput([["srd", 15]])) })),
-    [{ source: "srd", page: 15 }]);
+    [{ source: "srd", page: 15, edition: "2024" }]);
   assert.deepEqual(searchResultPages({ content: [{ type: "text", text: mcpSearchOutput([[book, 87, "unknown"]]) }] }),
-    [{ source: book, page: 87 }]);
+    [{ source: book, page: 87, edition: "unknown" }]);
   assert.deepEqual(searchResultPages(mcpSearchOutput([])), []);
   assert.deepEqual(searchResultPages({ results: [{ source_id: ADVENTURE, page: SECTION + 3 },
     { source_id: "../book-x.json", page: 1 }] }), [{ source: ADVENTURE, page: SECTION + 3 }]);
@@ -207,7 +207,7 @@ test("citation guard parses 5etools JSON page and section citations", () => {
 });
 
 test("citation guard accepts retrieved JSON citations and rejects invented ones", () => {
-  const question = "Quelle est la règle du serment de la lanterne ?";
+  const question = "Quelle est l’histoire du serment de la lanterne dans cette aventure ?";
   const bookRead = read(BOOK, 78);
   const adventureRead = read(ADVENTURE, SECTION + 3);
   const ok = { ok: true, reason: "verified-reference" };
@@ -228,8 +228,22 @@ test("citation guard accepts retrieved JSON citations and rejects invented ones"
   ]) {
     assert.deepEqual(rejected(reply), { ok: false, reason: "unretrieved-citation" }, reply);
   }
-  assert.deepEqual(rejected(`<p>Voir fake-${BOOK}, p. 78.</p>`), { ok: false, reason: "missing-citation" });
+  assert.deepEqual(validateRulesReply({ question: "Quelle est la règle du serment ?", toolCalls: [bookRead], reply: `<p>Voir fake-${BOOK}, p. 78.</p>` }), { ok: false, reason: "missing-citation" });
   assert.deepEqual(rejected(`<p>Voir ${ADVENTURE}, section 0.</p>`), { ok: false, reason: "invalid-citation" });
   assert.deepEqual(validateRulesReply({ question, toolCalls: [],
     reply: `<p>${BOOK}, p. 78</p>` }), { ok: false, reason: "unretrieved-citation" });
+});
+
+test("mechanical replies cannot use 2014, unknown or adventure citations as rules", () => {
+  const question = "Comment fonctionne un sort selon les règles ?";
+  const reply = `<p>Exemple (${BOOK}, p. 78).</p>`;
+  for (const edition of ["2014", "2014-compatible", "unknown"]) {
+    assert.deepEqual(validateRulesReply({ question, reply, toolCalls: [read(BOOK,78,edition)] }),
+      { ok: false, reason: "unverified-2024-edition" });
+  }
+  assert.equal(validateRulesReply({ question, reply, toolCalls: [read(BOOK,78,"2024")] }).ok,true);
+  const adventure = `<p>${ADVENTURE}, p. 44</p>`;
+  assert.equal(validateRulesReply({ question, reply: adventure, toolCalls: [read(ADVENTURE,44,"2024")] }).ok,false);
+  assert.equal(validateRulesReply({ question: "Quelle est l'histoire de cette aventure ?", reply: adventure,
+    toolCalls: [read(ADVENTURE,44,"2014")] }).ok,true);
 });
