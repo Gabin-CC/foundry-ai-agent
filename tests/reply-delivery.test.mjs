@@ -12,3 +12,12 @@ test("lost reply acknowledgement does not create a second whisper", async () => 
   assert.equal((await sendIdempotentReply(session, "ai", "player", "result", "request")).content, "result");
   assert.equal(docs.length, 1);
 });
+
+test("reply marker accepts Foundry object-shaped author and whisper identity", async () => {
+  const docs = [{ _id: "other", author: { _id: "ai" }, whisper: [{ id: "player" }],
+    flags: { "foundry-ai-agent": { requestId: "request" } }, content: "already sent" }];
+  const session = { world: { id: "test" }, async doc(action) {
+    assert.equal(action, "get"); return docs;
+  } };
+  assert.equal((await sendIdempotentReply(session, "ai", "player", "result", "request")).content, "already sent");
+});
