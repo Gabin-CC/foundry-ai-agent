@@ -34,3 +34,6 @@ jobs:
         run: npm test
       - name: Validate release metadata and tracked paths
         run: npm run check:release
+
+      - name: Test deployment CI gate
+        run: bash deploy/test-ci-gate.sh
