@@ -11,7 +11,8 @@ The bridge verifies the exact sender ID and role through world_info.
   host isolation merely to make this work.
 - Install OpenCode V2 system-wide, e.g. /usr/local/bin/opencode. The executable
   and its dependencies must be visible under /usr, /bin or /lib. Set
-  OPENCODE_PLAYER_BIN if needed. Do not bind the GM home or checkout.
+  OPENCODE_PLAYER_BIN if needed (e.g. /usr/bin/opencode on Debian); if empty,
+  both standard paths are probed. No symlink is required. Do not bind the GM home or checkout.
 - Create a service-owned mode-0700 player state directory outside the
   checkout, e.g. /var/lib/foundry-agent/player-sessions. Set
   FOUNDRY_PLAYER_STATE_DIR. Each sender and visible-source revision gets
@@ -53,3 +54,9 @@ It checks a synthetic host file, the agent .env path, host PID visibility,
 private home writability and the real OpenCode binary version. It uses no
 provider calls or Foundry mutations. Run it before enabling player requests;
 then complete the real whisper checks above.
+
+The preflight reports separate filesystem/PID, direct OpenCode version and
+production PTY-launcher checks. ANSI and CRLF version output is supported;
+missing or ambiguous version output fails closed. Set `OPENCODE_PLAYER_BIN`
+to the real system executable if detection is inappropriate. A passed
+preflight is not a passed personal-credential check or a real player whisper.
