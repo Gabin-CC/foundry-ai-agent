@@ -2,6 +2,7 @@
 // See README.md for configuration and checkpoint/restart behavior.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { playerCredentials, playerEnvironment, verifyPlayerIdentity } from "./lib/player-identity.mjs";
 import { promisify } from "node:util";
 import { FoundryMessageBridge } from "./lib/bridge.mjs";
 import { ChatHistoryReader } from "./lib/chat-reader.mjs";
@@ -30,6 +31,7 @@ const CHAT_LOOKBACK_MS = Number(env.CHAT_LOOKBACK_MS || 120000);
 const RULES_CITATION_MODE = env.RULES_CITATION_MODE || "enforce";
 // Rules visibility comes from the Foundry MCP server, which owns the index.
 const playerRulesRevision = createPlayerRulesRevision({
+  ttlMs: 0,
   listSources: createMcpRulesSourceLister({ url: env.FOUNDRY_MCP_URL, authB64: env.FOUNDRY_MCP_AUTH_B64 })
 });
 
@@ -44,15 +46,23 @@ console.error(`[agent] verified OpenCode ${info.version} (V2 only)`);
 const FoundrySession = await loadFoundrySession(env.FOUNDRY_MCP_MODULE);
 
 // The OpenCode V2 CLI emits newline-delimited JSON inside this PTY.
-async function askOpencode(prompt, sessionId, { role } = {}) {
+async function askOpencode(prompt, sessionId, { role, sender } = {}) {
   const access = accessRole(role);
   // V2 normally reuses a shared server whose MCP environment belongs to the
   // first caller. Use a private server for each request so a player's
   // X-Rules-Audience header can never be inherited from an earlier GM.
+  let childEnv = { ...process.env, RULES_ACCESS_ROLE: access };
+  if (access === "player") {
+    const auth = await playerCredentials(env.FOUNDRY_PLAYER_AUTH_FILE, sender);
+    if (!auth || !await verifyPlayerIdentity(env.FOUNDRY_MCP_URL, auth, sender)) {
+      return { blocked: true };
+    }
+    childEnv = playerEnvironment(process.env, auth);
+  }
   const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId,
-    standalone: true });
+    standalone: true, ...(access === "player" ? { agent: "foundry-player" } : {}) });
   const result = await run("script", ["-q", "-e", "-c", command, "/dev/null"],
-    { cwd: AGENT_DIR, env: { ...process.env, RULES_ACCESS_ROLE: access },
+    { cwd: AGENT_DIR, env: childEnv,
       maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
   const parsed = parseOpencodeEvents(raw, sessionId);
@@ -83,6 +93,12 @@ const chatReader = new ChatHistoryReader({
 const bridge = new FoundryMessageBridge({
   aiId,
   usersById,
+  getSenderInfo: async id => {
+    const current = await session.doc("get", "User", { query: { _id: id } });
+    const user = current.find(u => u._id === id);
+    if (!user || ![1, 2, 3, 4].includes(user.role)) throw new Error("Sender permissions unavailable");
+    return { name: user.name, role: user.role };
+  },
   allowedSenders: ALLOW,
   stateFile: STATE_FILE,
   resetMs: RESET_MS,
