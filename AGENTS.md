@@ -80,6 +80,24 @@ Foundry documents when appropriate.
 - For progression prefer `foundry_progress_actor` for both single- and
   multiclass characters. Supply the embedded class ID or exact new class UUID
   and explicit 2024 choices. Preview first; never guess player choices.
+- For an authorized reconstruction, prefer `foundry_migration_blueprint_2024`
+  with `solve_abilities: true` when the original lacks ASI or feat history.
+  Treat the result as a read-only proposal for ability scores and the supported
+  feat prerequisites, not proof of the original rolls, acquisition order, or
+  complete character legality. Distinguish unique, multiple, incompatible,
+  unsupported and incomplete-search results. A failed search of one proposed
+  multiclass order does not prove that every order fails.
+- Use explicit 2024 roots and the selected proposal's initial abilities and
+  advancement choices. Preserve recorded choices with `choices_from` on
+  `build_actor` and `progress_actor` when advertised. Build level 1, then
+  advance one class level at a time in the selected order, resolving the new
+  actor's embedded class IDs rather than copying the original IDs.
+- The player or authorized GM must select or approve any nonhistorical
+  alternative. Never invent missing historical evidence or auto-apply an
+  unresolved or ambiguous decision. Reconcile spells, features, equipment and
+  remaining choices separately. Do not copy raw documents or modify the
+  original to make a comparison pass. A successful scoped audit is not proof
+  of independent reconstruction or full legality.
 - GM inventory acquisition uses `foundry_give_loot` with exact
   `compendium_items` UUIDs and quantities, preview first, then apply=true.
   Use `foundry_edit_actor` for equipped items, existing quantities and
