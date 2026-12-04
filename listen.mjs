@@ -120,7 +120,7 @@ const bridge = new FoundryMessageBridge({
   getAccessRevision: playerRulesRevision,
   replyGuard: createRulesReplyGuard({ mode: RULES_CITATION_MODE }),
   fetchMessages: failedSince => chatReader.fetch(failedSince),
-  sendReply: (toId, html, requestId) => sendIdempotentReply(session, aiId, toId, html, requestId)
+  sendReply: (toId, html, requestId, receipt) => sendIdempotentReply(session, aiId, toId, html, requestId,receipt)
 });
 
 await bridge.initialize();

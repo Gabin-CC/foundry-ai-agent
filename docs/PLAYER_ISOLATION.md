@@ -96,3 +96,24 @@ OpenCode agents deny `foundry_send_chat`; test actual OpenCode enforcement
 with a real whisper before claiming privacy. This is an application-level
 defense, not a substitute for MCP authorization of raw documents and
 action-generated chat.
+
+
+### Live whisper receipts
+
+Model MCP calls carry `X-Foundry-Bridge-Replies: 1` for the server-side
+reply-only policy. Deploy the corresponding MCP implementation first. For
+a dedicated AI account also configure the server-controlled
+`MCP_BRIDGE_REPLY_ONLY_USER_IDS` restriction. Direct test clients (GM and
+personal player) must remain able to whisper to the AI. The bridge's
+Foundry socket reply is unaffected.
+
+Private reply flags include a bounded receipt: fixed outcome, completed/error
+tool names and reported error bits, no tool inputs, outputs, session IDs,
+actor data or credentials. `verifyWhisperProbe` checks one exclusive
+read-only test window for exactly one correlated private reply, no extra
+AI message, and the required tool events. Collect all chronological pages
+from the actual GM account; do not run concurrent probes or ordinary AI
+requests in the same window. Independently validate the response's factual
+content and unchanged actor state. A reported tool completion alone is not
+proof that an operation was correct. Run tests as both GM and personal player,
+then do complex write/rollback scenarios in a backed-up isolated world.

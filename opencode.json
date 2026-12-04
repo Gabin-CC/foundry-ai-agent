@@ -152,7 +152,8 @@
         "codemode": false,
         "headers": {
           "Authorization": "Basic {env:FOUNDRY_MCP_AUTH_B64}",
-          "X-Rules-Audience": "{env:RULES_ACCESS_ROLE}"
+          "X-Rules-Audience": "{env:RULES_ACCESS_ROLE}",
+          "X-Foundry-Bridge-Replies": "1"
         }
       }
     }
