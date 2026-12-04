@@ -67,3 +67,7 @@ test("both bridge roles deny direct chat replies and built-in bypass tools",()=>
   }
   assert.ok(!config.agents["foundry-gm"].permissions.some(p=>p.action==="foundry_gm_*"));
 });
+
+test("model MCP connection requests the restrictive bridge reply transport",()=>{
+  assert.equal(config.mcp.servers.foundry.headers["X-Foundry-Bridge-Replies"],"1");
+});

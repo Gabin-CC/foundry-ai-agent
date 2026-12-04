@@ -116,3 +116,10 @@ test("a Foundry rules_read_page call keeps only the source and page it returned"
   assert.equal(read(JSON.stringify({ available: false, note: "Page unavailable" })).page, undefined);
   assert.equal(read("Page 78 of the book").page, undefined);
 });
+
+test("private receipt records only bounded tool names and reported completion, never payloads",()=>{
+  const row=(id,tool,status,output)=>JSON.stringify({type:"tool_use",part:{id,type:"tool",tool,state:{status,input:{secret:"private request"},output}}});
+  const result=parseOpencodeEvents([row("one","foundry_actor_sheet","completed","PRIVATE ACTOR"),row("one","foundry_actor_sheet","completed","PRIVATE ACTOR"),row("two","foundry_gm_scene","error","PRIVATE ERROR"),row("three","shell","completed","PRIVATE HOST")].join("\n"));
+  assert.deepEqual(result.toolTrace,[{name:"foundry_actor_sheet",status:"completed",reportedError:false},{name:"foundry_gm_scene",status:"error",reportedError:true}]);
+  assert.ok(!JSON.stringify(result.toolTrace).includes("PRIVATE"));
+});
