@@ -2,8 +2,7 @@
 // See README.md for configuration and checkpoint/restart behavior.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { playerCredentials, verifyPlayerIdentity } from "./lib/player-identity.mjs";
-import { playerSandbox, playerBinary } from "./lib/player-sandbox.mjs";
+import { preparePlayerExecution } from "./lib/player-execution.mjs";
 import { sendIdempotentReply } from "./lib/reply-delivery.mjs";
 import { promisify } from "node:util";
 import { FoundryMessageBridge } from "./lib/bridge.mjs";
@@ -55,19 +54,14 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
   // X-Rules-Audience header can never be inherited from an earlier GM.
   let execution;
   if (access === "player") {
-    let auth;
-    try {
-      auth = await playerCredentials(env.FOUNDRY_PLAYER_AUTH_FILE, sender);
-      if (!auth || !await verifyPlayerIdentity(env.FOUNDRY_MCP_URL, auth, sender)) return { blocked: true };
-      const command = opencodeRunCommand({ binary: playerBinary(env), prompt, sessionId,
-        standalone: true, agent: "foundry-player" });
-      execution = await playerSandbox({ env, auth, sender, revision: accessRevision, project: AGENT_DIR, command });
-    } catch {
-      console.error("[agent] player credentials or sandbox configuration unavailable");
-      return { blocked: true };
+    const prepared=await preparePlayerExecution({env,sender,revision:accessRevision,project:AGENT_DIR,prompt,sessionId});
+    if(prepared.blocked){
+      console.error("[agent] player preflight blocked at "+prepared.stage);
+      return {blocked:true};
     }
+    execution=prepared.execution;
   } else {
-    const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId, standalone: true });
+    const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId, standalone: true, agent: "foundry-gm" });
     execution = { binary: "script", args: ["-q", "-e", "-c", command, "/dev/null"],
       env: { ...process.env, RULES_ACCESS_ROLE: access } };
   }
@@ -75,8 +69,10 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
   try {
     result = await run(execution.binary, execution.args,
       { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
-  } catch {
-    // Never log provider stderr, credentials, or the full prompt in execFile errors.
+  } catch (error) {
+    // Classify only fixed categories; never print raw child errors or output.
+    const kind=error?.killed?"interrupted_or_timeout":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"process_failure";
+    console.error("[agent] OpenCode execution: "+kind);
     throw new Error("OpenCode execution failed; no unsandboxed player fallback");
   }
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");

@@ -57,3 +57,13 @@ test("Foundry MCP disables codemode so rules tool calls are visible to the citat
   // calls that the guard validates.
   assert.strictEqual(config.mcp.servers.foundry.codemode, false);
 });
+
+test("both bridge roles deny direct chat replies and built-in bypass tools",()=>{
+  for(const name of ["foundry-player","foundry-gm"]){
+    const agent=config.agents[name];
+    assert.equal(agent.mode,"primary");
+    for(const action of ["foundry_send_chat","shell","execute","subagent","edit","read"])
+      assert.ok(agent.permissions.some(p=>p.action===action&&p.resource==="*"&&p.effect==="deny"),name+":"+action);
+  }
+  assert.ok(!config.agents["foundry-gm"].permissions.some(p=>p.action==="foundry_gm_*"));
+});
