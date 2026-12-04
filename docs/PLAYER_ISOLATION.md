@@ -76,3 +76,23 @@ Focused acceptance checks the **exact** reviewed discovery contract (22 player,
 unexpected and duplicate tool names and fails on any mismatch, not just an
 incorrect count. The check is not a runtime allowlist. When the MCP discovery
 contract intentionally changes, review and update this acceptance reference.
+
+
+### Player request diagnostics
+
+A blocked player whisper still receives only the generic private refusal.
+The service logs now identify a fixed, non-secret preflight stage:
+`credentials_file`, `personal_credentials_missing`, `personal_identity`,
+`personal_identity_mismatch`, `system_opencode`, or
+`sandbox_configuration`. Inspect the actual service journal on the LXC;
+never share the credential file. A successful direct personal MCP connection
+from another client does not prove that the agent service has the same
+personal credential or that its sandbox launches. OpenCode errors are logged
+as fixed categories without prompts, secrets or provider stderr. No
+unsandboxed fallback or automatic replay of uncertain actions is permitted.
+
+The bridge, not the model, sends the final private reply. Both configured
+OpenCode agents deny `foundry_send_chat`; test actual OpenCode enforcement
+with a real whisper before claiming privacy. This is an application-level
+defense, not a substitute for MCP authorization of raw documents and
+action-generated chat.
