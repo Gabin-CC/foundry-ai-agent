@@ -376,3 +376,27 @@ and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+
+### Model qualification for complex agent workflows
+
+The model is selected with `OPENCODE_MODEL` in the local environment.
+The example ERNIE free model has a 4096-token per-completion output budget
+rather than the previous 500-token override; this accommodates larger tool
+arguments without removing the bounded request deadline. This is not a
+guarantee of provider reliability or a complete character build.
+
+When comparing models, keep the same tool profile, permissions, citation
+guard and request timeout. Use a fresh conversation per probe and run
+the same read-only scenarios for each candidate: personal actor sheet,
+official rule lookup, unauthorized actor/source access, and a complete
+`build_actor` simulation. Verify the correlated private reply, actual
+tool receipts, no state changes, and independently check the final answer
+and planner readiness. Repeat each case, record elapsed time and errors,
+and distinguish a failed or incomplete run from a passed run. A model
+claiming success without a relevant successful tool call fails the probe.
+Use a backed-up isolated world for any write/rollback scenarios.
+
+Free providers can be rate-limited; a multi-tool request can consume many
+provider calls. Do not silently switch to a paid model or automatically
+retry an interrupted request that may have mutated Foundry.
