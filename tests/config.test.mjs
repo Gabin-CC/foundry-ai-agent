@@ -39,7 +39,7 @@ test("MCP credentials and model configuration reference documented environment v
     assert.match(envExample, new RegExp(`^${name}=`, "m"));
   }
   assert.ok(config.providers.openrouter);
-  assert.equal(config.providers.openrouter.models["baidu/ernie-5.5-flash-preview:free"].limit.output, 500);
+  assert.equal(config.providers.openrouter.models["baidu/ernie-5.5-flash-preview:free"].limit.output, 4096);
 });
 
 test("rules citation verification is configurable; the rules index belongs to the Foundry MCP", () => {

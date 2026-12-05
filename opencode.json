@@ -163,7 +163,7 @@
       "models": {
         "baidu/ernie-5.5-flash-preview:free": {
           "limit": {
-            "output": 500
+            "output": 4096
           }
         }
       }
