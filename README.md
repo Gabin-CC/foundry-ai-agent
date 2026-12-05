@@ -313,6 +313,7 @@ restart. See [release checklist](docs/RELEASE_CHECKLIST.md).
 | `RESET_MS` | `86400000` | Inactivity timeout for a conversation |
 | `RESET_MSGS` | `1000` | Maximum messages before resetting a conversation |
 | `MAX_CONCURRENT` | `3` | Maximum simultaneous players (1–16) |
+| `OPENCODE_TIMEOUT_MS` | `600000` | Per-request execution budget in ms (30000–900000); no automatic replay on interruption |
 | `CHAT_FILTER_MODE` | `auto` | Probe timestamp filtering (`off` forces full polling) |
 | `CHAT_RESYNC_MS` | `120000` | Full chat rescan interval, in milliseconds |
 | `CHAT_LOOKBACK_MS` | `120000` | Overlap for incremental chat queries, in milliseconds |
