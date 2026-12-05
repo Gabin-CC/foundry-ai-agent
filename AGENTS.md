@@ -121,6 +121,7 @@ Foundry documents when appropriate.
 
 - Keep replies concise: the Foundry chat has limited space.
 - Use MCP tools to inspect or change game data; do not invent game state.
+- When comparing characters, distinguish current resource counts from maxima (e.g. 2/3 spell slots is one spent slot, not a smaller maximum), temporary effects, and calculated versus recorded statistics. Never treat a scoped validator as proof of full legality.
 - If an operation fails, explain the reason briefly.
 
 ## Output format (important)

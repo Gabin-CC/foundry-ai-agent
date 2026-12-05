@@ -18,8 +18,10 @@ UMask=0077
 NoNewPrivileges=true
 Restart=always
 RestartSec=5
-# Allow in-flight model requests (up to 120s) to finish during shutdown.
-TimeoutStopSec=180
+# Let the bridge drain in-flight requests before systemd kills the entire group.
+# Covers the maximum configured 900s model budget plus pre/postflight.
+KillMode=mixed
+TimeoutStopSec=960
 
 [Install]
 WantedBy=multi-user.target

@@ -117,3 +117,44 @@ requests in the same window. Independently validate the response's factual
 content and unchanged actor state. A reported tool completion alone is not
 proof that an operation was correct. Run tests as both GM and personal player,
 then do complex write/rollback scenarios in a backed-up isolated world.
+
+
+### Provision an actual player locally
+
+Use the exact Foundry user ID, not the display name as the map key. With an
+existing service-owned mode-0600 credential file, the local helper verifies
+the supplied account against world_info (exact ID and player role) before
+atomically updating that file, preserving other entries and ownership.
+Run this on the host as an administrator, using the actual MCP URL and
+credential-file path. Do not copy passwords into commands, tickets or chat.
+
+```bash
+cd /opt/foundry-ai-agent
+read -rsp 'Personal Foundry password: ' pw; echo
+printf '%s' "$pw" | node scripts/provision-player-auth.mjs \
+  --file /etc/foundry-agent/player-auth.json \
+  --sender <exact-16-character-user-id> --username '<Foundry user name>' \
+  --url http://127.0.0.1:8808/mcp
+unset pw
+```
+
+The password is read through stdin, not argv or environment. Use the actual
+loopback MCP endpoint or HTTPS. An existing different credential requires
+explicit `--replace`. A stale lock after an abrupt interruption requires
+administrator inspection before removal. Credentials are reread on the
+next whisper; no restart is needed solely for a file update.
+
+### Complex request execution budget
+
+`OPENCODE_TIMEOUT_MS` defaults to 600000 (10 minutes), with an allowed
+range of 30000–900000. Existing deployments may explicitly override it in
+their local .env. This changes neither sandbox isolation nor the
+no-automatic-replay policy. An interrupted request still has uncertain
+mutation status and must be inspected before retry.
+
+The example systemd unit uses `KillMode=mixed` and
+`TimeoutStopSec=960` to allow the bridge to drain on shutdown. Existing
+installed units are not automatically replaced by updating the checkout:
+review the actual service's drop-ins and stop budget separately, and
+avoid restarting while a test is in progress. A longer budget is not
+proof that a complex task will succeed; verify live whisper receipts.

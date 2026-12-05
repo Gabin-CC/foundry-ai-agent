@@ -10,6 +10,7 @@ import { ChatHistoryReader } from "./lib/chat-reader.mjs";
 import { loadFoundrySession } from "./lib/foundry-module.mjs";
 import { parseOpencodeEvents } from "./lib/opencode-events.mjs";
 import { checkOpencodeVersion, opencodeRunCommand } from "./lib/opencode-cli.mjs";
+import { opencodeTimeoutMs } from "./lib/request-timeout.mjs";
 import { createRulesReplyGuard } from "./lib/rules-guard.mjs";
 import { accessRole, createMcpRulesSourceLister, createPlayerRulesRevision } from "./lib/rules-access.mjs";
 
@@ -19,6 +20,7 @@ const AI_PASS = env.AI_PASSWORD || "";
 const ADMIN_PASS = env.ADMIN_PASSWORD || "";
 const ALLOW = (env.ALLOWED_SENDERS || "").split(",").map(s => s.trim()).filter(Boolean);
 const OPENCODE = env.OPENCODE_BIN || "opencode";
+const OPENCODE_TIMEOUT_MS = opencodeTimeoutMs(env.OPENCODE_TIMEOUT_MS);
 const AGENT_DIR = env.AGENT_DIR || process.cwd();
 const STATE_FILE = env.STATE_FILE || join(AGENT_DIR, ".state", "bridge-state.json");
 const POLL_MS = Number(env.POLL_MS || 3000);
@@ -41,7 +43,7 @@ const run = promisify(execFile);
 // Refuse unsupported OpenCode versions before logging in to Foundry. The
 // bridge intentionally cannot run on V1 or adopt a V1 session ID.
 const info = await checkOpencodeVersion(OPENCODE);
-console.error(`[agent] verified OpenCode ${info.version} (V2 only)`);
+console.error(`[agent] verified OpenCode ${info.version} (V2 only); request timeout=${OPENCODE_TIMEOUT_MS}ms`);
 
 // Foundry client from the pinned MCP source, or a configured local module.
 const FoundrySession = await loadFoundrySession(env.FOUNDRY_MCP_MODULE);
@@ -68,7 +70,7 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
   let result;
   try {
     result = await run(execution.binary, execution.args,
-      { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: 120000 });
+      { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
   } catch (error) {
     // Classify only fixed categories; never print raw child errors or output.
     const kind=error?.killed?"interrupted_or_timeout":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"process_failure";
