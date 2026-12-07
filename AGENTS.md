@@ -77,6 +77,18 @@ Foundry documents when appropriate.
   `validate_actor`, `complete_actor` and `snapshots` as appropriate, within
   the sender's permissions. Do not use generic CRUD to bypass character
   workflow validation.
+- **Native engine.** When `build_actor`, `progress_actor` and `complete_actor`
+  advertise `engine: "native"` and the server accepts it, use it: Foundry's
+  own dnd5e advancement manager applies the content, the MCP does not replay
+  it. Answer one `decision_required` step at a time with its `step.key` and
+  the decision shape it describes. Pick only among the listed options: never
+  options marked `owned` or `unavailable`, and tell the player about a
+  `warning`, such as a subclass that grants no features. Then preview, and use
+  `apply: true` only after the player has approved. The spellbook decisions
+  (`spellbook:<class>:cantrips`, `:prepared`, and `:spellbook` for the Wizard)
+  belong to the player. Answer them with `complete_actor` `engine: "native"`.
+  If the server answers that the native engine is disabled, say so before
+  using the default engine.
 - For progression prefer `foundry_progress_actor` for both single- and
   multiclass characters. Supply the embedded class ID or exact new class UUID
   and explicit 2024 choices. Preview first; never guess player choices.
