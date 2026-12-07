@@ -26,6 +26,8 @@ bubblewrap runtime. GM requests use the dedicated assistant account. See
   24 hours of inactivity or 1,000 messages by default.
 - Saves a local message checkpoint and conversation session IDs so that new
   messages can be resumed after a bridge restart.
+- Logs in to Foundry again after a Foundry restart or a lost connection, with
+  bounded backoff, then resumes from those checkpoints without a service restart.
 - Processes each player's requests in order, while allowing up to three
   players to be served concurrently by default. Incoming whispers continue
   to be discovered while the model is working.
@@ -56,6 +58,7 @@ Foundry whispers -> listen.mjs -> OpenCode -> Foundry MCP
 | `listen.mjs` | Foundry chat polling, per-sender sessions, OpenCode bridge |
 | `opencode.json` | Model and remote Foundry MCP configuration |
 | `lib/rules-guard.mjs` | Citation guard over the Foundry MCP rules tool results |
+| `lib/foundry-connection.mjs` | New Foundry login after a restart or lost connection |
 | `AGENTS.md` | Instructions for the in-game AI assistant |
 | `install.sh` | Interactive English/French installation |
 | `run.sh` | Load `.env` and start the bridge |
@@ -346,6 +349,17 @@ FOUNDRY_MCP_MODULE=/opt/foundry-vtt-mcp-server/src/foundry.mjs
   Keep the `.state/` directory across deployments, and ensure the service
   account can write to it. The state may temporarily contain private pending replies; protect it.
 - Persist intent before execution and reply before delivery. Do not replay uncertain mutations. Stable request markers limit duplicate whispers; exactly-once is not guaranteed. Persistent access or delivery failures require operator attention.
+- The Foundry client never reconnects its socket, so the bridge watches its
+  session. When the socket disconnects, or after two consecutive failed
+  Foundry requests (such as `Timeout modifyDocument`), it closes the session
+  and logs in again: at once, then after 1, 2, 4… seconds, up to 30 seconds
+  between attempts (one attempt is abandoned after 60 seconds). After the new
+  login it rereads the whole chat as on startup and resumes from the
+  per-sender checkpoints, so whispers sent during the outage are answered
+  once. Logs give the cause and the attempt count, never credentials. A
+  request whose model run ends while Foundry is down receives the usual
+  interruption notice rather than a replay. If the new login reaches another
+  world or assistant account, the bridge exits so the service manager restarts it.
 - The bridge first fetches the chat history and checks an actual timestamp
   query against it. Only if the returned IDs match does it enable incremental
   queries. It also performs a complete rescan every two minutes by default,

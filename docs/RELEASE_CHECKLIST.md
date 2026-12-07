@@ -40,6 +40,10 @@ server have different responsibilities; verify both on a real installation.
       independent and requests from one sender remain ordered.
 - [ ] Restart the service without deleting `.env` or `.state/`; confirm new
       messages are processed and existing conversations resume.
+- [ ] Restart **Foundry** (not the bridge) while the bridge runs. Confirm the
+      logs show `Foundry connection lost`, then `reconnected to Foundry`, and
+      that a whisper sent after the restart receives exactly one reply
+      without restarting the service.
 - [ ] For the V2-only breaking change, verify a preexisting V1 checkpoint
       drops only old session IDs, keeps chat progress and creates **new** V2
       conversations. A second restart should then reuse those V2 sessions.

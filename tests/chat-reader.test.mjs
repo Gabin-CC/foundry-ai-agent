@@ -96,6 +96,24 @@ test("without enough chat history, the safe full-read mode remains active", asyn
   assert.deepEqual(source.queries, [{}, {}]);
 });
 
+test("a reset after a new Foundry login rereads everything and probes the filter again", async () => {
+  const source = makeSource([message("old", 1000000), message("recent", 1020000)]);
+  const reader = new ChatHistoryReader({
+    read: source.read, logger: quietLogger, clock: () => 0,
+    lookbackMs: 1000, resyncMs: 60000
+  });
+  await reader.fetch();
+  assert.equal(reader.filterStatus, "enabled");
+  reader.reset();
+  source.queries.length = 0;
+  assert.deepEqual((await reader.fetch()).map(m => m._id), ["old", "recent"]);
+  assert.deepEqual(source.queries, [{}, { timestamp: { $gte: 1020000 } }]);
+  assert.equal(reader.filterStatus, "enabled");
+  const off = new ChatHistoryReader({ read: source.read, logger: quietLogger, filterMode: "off" });
+  off.reset();
+  assert.equal(off.filterStatus, "disabled");
+});
+
 test("explicit off mode never probes or attempts filtered queries", async () => {
   const source = makeSource([message("old", 10), message("new", 20)]);
   const reader = new ChatHistoryReader({

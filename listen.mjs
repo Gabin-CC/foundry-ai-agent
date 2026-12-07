@@ -7,6 +7,7 @@ import { sendIdempotentReply } from "./lib/reply-delivery.mjs";
 import { promisify } from "node:util";
 import { FoundryMessageBridge } from "./lib/bridge.mjs";
 import { ChatHistoryReader } from "./lib/chat-reader.mjs";
+import { FoundryConnection, runPollCycle } from "./lib/foundry-connection.mjs";
 import { loadFoundrySession } from "./lib/foundry-module.mjs";
 import { parseOpencodeEvents } from "./lib/opencode-events.mjs";
 import { checkOpencodeVersion, opencodeRunCommand } from "./lib/opencode-cli.mjs";
@@ -96,8 +97,18 @@ const usersById = {};
 for (const user of users) usersById[user._id] = { name: user.name, role: user.role };
 console.error(`[agent] connected as ${session.user?.name} (${aiId}); allowlist=[${ALLOW.join(",")}]`);
 
+// The Foundry client never reconnects its socket: after a Foundry restart every
+// request on this session times out. All later requests go through a connection
+// that logs in again with bounded backoff, then rereads chat as on startup.
+const foundry = new FoundryConnection({
+  session,
+  login: () => FoundrySession.login(AI_USER, AI_PASS, { adminPassword: ADMIN_PASS }),
+  secrets: [AI_PASS, ADMIN_PASS],
+  onReconnect: () => chatReader.reset()
+});
+
 const chatReader = new ChatHistoryReader({
-  read: query => session.doc("get", "ChatMessage", { query }),
+  read: query => foundry.doc("get", "ChatMessage", { query }),
   filterMode: CHAT_FILTER_MODE,
   resyncMs: CHAT_RESYNC_MS,
   lookbackMs: CHAT_LOOKBACK_MS
@@ -107,7 +118,7 @@ const bridge = new FoundryMessageBridge({
   aiId,
   usersById,
   getSenderInfo: async id => {
-    const current = await session.doc("get", "User", { query: { _id: id } });
+    const current = await foundry.doc("get", "User", { query: { _id: id } });
     const user = current.find(u => u._id === id);
     if (!user || ![1, 2, 3, 4].includes(user.role)) throw new Error("Sender permissions unavailable");
     return { name: user.name, role: user.role };
@@ -122,17 +133,18 @@ const bridge = new FoundryMessageBridge({
   getAccessRevision: playerRulesRevision,
   replyGuard: createRulesReplyGuard({ mode: RULES_CITATION_MODE }),
   fetchMessages: failedSince => chatReader.fetch(failedSince),
-  sendReply: (toId, html, requestId, receipt) => sendIdempotentReply(session, aiId, toId, html, requestId,receipt)
+  sendReply: (toId, html, requestId, receipt) => sendIdempotentReply(foundry, aiId, toId, html, requestId,receipt)
 });
 
 await bridge.initialize();
 
 let stopping = false;
+let fatal = false;
 let timer = null;
 let closing = null;
 function closeSession() {
   if (!closing) {
-    closing = Promise.resolve().then(() => session.close?.()).catch(error => {
+    closing = Promise.resolve().then(() => foundry.close()).catch(error => {
       console.error("[agent] error closing Foundry session", error);
     });
   }
@@ -142,13 +154,16 @@ function closeSession() {
 async function loop() {
   timer = null;
   try {
-    await bridge.poll();
+    await runPollCycle({ connection: foundry, bridge });
   } catch (error) {
-    console.error("[agent] polling failed; retrying next cycle", error);
+    // Another world or assistant account: restart to rerun the startup checks.
+    console.error(`[agent] ${error.message}; exiting so the service manager restarts the bridge`);
+    fatal = stopping = true;
   }
   if (stopping) {
     await bridge.waitForIdle();
     await closeSession();
+    if (fatal) process.exit(1);
   }
   else timer = setTimeout(loop, POLL_MS);
 }
