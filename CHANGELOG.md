@@ -5,6 +5,16 @@ first stable GitHub release, published on November 26, 2026.
 
 ## [Unreleased]
 
+- Fix: after a Foundry restart the bridge no longer polls a dead socket until
+  a manual service restart (`polling failed; retrying next cycle` with
+  `Timeout modifyDocument` every ~33 s). It detects the lost session (socket
+  disconnected, or two consecutive failed requests), logs in again with
+  bounded backoff (immediately, then 1 s doubling up to 30 s; 60 s per
+  attempt), rereads the chat as on startup and resumes from the saved
+  per-sender checkpoints, without lost or duplicated whispers. Logs never
+  include credentials. A new login into another world or assistant account
+  stops the process so the service manager restarts it.
+
 ## [0.3.0] - Unreleased
 
 - Breaking: personal player credentials and Linux Bubblewrap isolation, no GM fallback.

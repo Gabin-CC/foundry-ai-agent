@@ -22,6 +22,9 @@ Le pont est conçu pour un **groupe de joueurs de confiance**. Les joueurs doive
   24 heures d'inactivité ou 1 000 messages.
 - Sauvegarde locale du dernier message traité et des identifiants de session
   pour reprendre les nouveaux messages après redémarrage.
+- Nouvelle connexion à Foundry après un redémarrage de Foundry ou une perte de
+  connexion, avec un délai d'attente borné, puis reprise à partir de ces points
+  de reprise sans redémarrer le service.
 - Traitement des demandes dans l'ordre pour chaque joueur, avec jusqu'à trois
   joueurs servis en parallèle par défaut. Les nouveaux messages continuent
   d'être détectés pendant les réponses du modèle.
@@ -316,6 +319,19 @@ FOUNDRY_MCP_MODULE=/opt/foundry-vtt-mcp-server/src/foundry.mjs
   automatiquement. Conserve le répertoire `.state/` entre les déploiements et assure-toi
   que le compte du service peut y écrire. Le journal peut conserver une réponse privée en attente de livraison.
 - Une intention est enregistrée avant l'exécution, puis la réponse avant son envoi. Une action incertaine n'est pas rejouée automatiquement. Un identifiant stable limite les doubles réponses, sans garantir une transaction exactement une fois. Les échecs persistants doivent être traités par l'opérateur.
+- Le client Foundry ne reconnecte jamais son socket : le pont surveille donc
+  sa session. Si le socket se déconnecte, ou après deux requêtes Foundry
+  échouées de suite (par exemple `Timeout modifyDocument`), il ferme la
+  session et se connecte de nouveau : immédiatement, puis après 1, 2, 4…
+  secondes, jusqu'à 30 secondes entre deux tentatives (une tentative est
+  abandonnée après 60 secondes). Après la nouvelle connexion, il relit tout le
+  chat comme au démarrage et reprend à partir des points de reprise de chaque
+  joueur : les chuchotements envoyés pendant la coupure reçoivent une seule
+  réponse. Les journaux donnent la cause et le nombre de tentatives, jamais
+  les identifiants. Une demande dont l'exécution du modèle se termine pendant
+  la coupure reçoit l'avertissement d'interruption habituel, sans rejeu. Si
+  la nouvelle connexion aboutit dans un autre monde ou sur un autre compte
+  assistant, le pont s'arrête pour que le gestionnaire de services le redémarre.
 - Le pont vérifie d'abord le résultat d'une requête temporelle sur des
   messages réels. Il n'active les lectures incrémentales que si les
   identifiants correspondent. Une relecture complète est réalisée toutes
