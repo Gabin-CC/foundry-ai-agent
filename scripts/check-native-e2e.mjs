@@ -89,11 +89,17 @@ try {
   check("validate_actor on dnd5e's data", !validation.error, validation.error ? validation.text.slice(0, 160) : String(validation.value?.status ?? ""));
   const same = await gm.call("compare_actors", { source: actorId, target: actorId });
   check("compare_actors (an actor with itself)", !same.error, same.error ? same.text.slice(0, 160) : "");
-  const [sheetGm] = [await gm.call("actor_sheet", { actor: actorId })];
-  const weapon = (sheetGm.value?.objets ?? sheetGm.value?.items ?? []).find?.(o => /weapon|arme/i.test(String(o.type ?? "")));
-  const editPreview = await gm.call("edit_actor", { actor: actorId, ...(weapon?._id ? { equipment: { [weapon._id]: true } } : { quantities: {} }) });
+  // A dagger through the GM inventory tool (the native build does not hand out starting equipment), then an edit preview.
+  const DAGGER = "Compendium.dnd5e.equipment24.Item.phbwepDagger0000";   // dnd5e's own 2024 Dagger
+  const loot = await gm.call("give_loot", { actor: actorId, compendium_items: [{ uuid: DAGGER, quantity: 1 }], apply: true });
+  check("give_loot (GM) adds a compendium item", !loot.error, loot.error ? loot.text.slice(0, 160) : "");
+  // actor_sheet lists items as "Name (id)".
+  const after = await gm.call("actor_sheet", { actor: actorId });
+  const itemId = (after.value?.objets ?? []).map(o => /\(([A-Za-z0-9]{16})\)$/.exec(String(o))?.[1]).find(Boolean);
+  const item = itemId ? { _id: itemId } : null;
+  const editPreview = item ? await gm.call("edit_actor", { actor: actorId, equipment: { [item._id]: true } }) : { error: true, text: "no weapon on the character" };
   check("edit_actor preview (no write)", !editPreview.error, editPreview.error ? editPreview.text.slice(0, 160) : String(editPreview.value?.status ?? ""));
-  const restPreview = await player.call("rest", { actor: actorId, type: "short", apply: false });
+  const restPreview = await player.call("rest", { actor: actorId, type: "court", apply: false });
   check("rest preview as the player (native)", !restPreview.error, restPreview.error ? restPreview.text.slice(0, 160) : "");
 
   // 3. Concurrency: simultaneous native calls are queued, not refused.
