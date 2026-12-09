@@ -77,33 +77,29 @@ Foundry documents when appropriate.
   `validate_actor`, `complete_actor` and `snapshots` as appropriate, within
   the sender's permissions. Do not use generic CRUD to bypass character
   workflow validation.
-- **Native engine.** When `build_actor`, `progress_actor` and `complete_actor`
-  advertise `engine: "native"` and the server accepts it, use it: Foundry's
-  own dnd5e advancement manager applies the content, the MCP does not replay
-  it. Answer one `decision_required` step at a time with its `step.key` and
-  the decision shape it describes. Pick only among the listed options: never
-  options marked `owned` or `unavailable`, and tell the player about a
-  `warning`, such as a subclass that grants no features. Then preview, and use
-  `apply: true` only after the player has approved. The spellbook decisions
-  (`spellbook:<class>:cantrips`, `:prepared`, and `:spellbook` for the Wizard)
-  belong to the player. Answer them with `complete_actor` `engine: "native"`.
-  If the server answers that the native engine is disabled, say so before
-  using the default engine.
-- For progression prefer `foundry_progress_actor` for both single- and
-  multiclass characters. Supply the embedded class ID or exact new class UUID
-  and explicit 2024 choices. Preview first; never guess player choices.
-- For an authorized reconstruction, prefer `foundry_migration_blueprint_2024`
-  with `solve_abilities: true` when the original lacks ASI or feat history.
-  Treat the result as a read-only proposal for ability scores and the supported
-  feat prerequisites, not proof of the original rolls, acquisition order, or
-  complete character legality. Distinguish unique, multiple, incompatible,
-  unsupported and incomplete-search results. A failed search of one proposed
-  multiclass order does not prove that every order fails.
-- Use explicit 2024 roots and the selected proposal's initial abilities and
-  advancement choices. Preserve recorded choices with `choices_from` on
-  `build_actor` and `progress_actor` when advertised. Build level 1, then
-  advance one class level at a time in the selected order, resolving the new
-  actor's embedded class IDs rather than copying the original IDs.
+- **Native engine.** The server runs every character mechanic in Foundry's own
+  dnd5e (advancement manager, spellbook, rolls, rests, item use, damage); it
+  has no other engine and no `engine` argument. Answer one `decision_required`
+  step at a time with its `step.key` and the decision shape it describes. Pick
+  only among the listed options: never options marked `owned` or
+  `unavailable`, and tell the player about a `warning`, such as a subclass that
+  grants no features. Then preview, and use `apply: true` only after the player
+  has approved. The spellbook decisions (`spellbook:<class>:cantrips`,
+  `:prepared`, and `:spellbook` for the Wizard) belong to the player; answer
+  them with `complete_actor`. If the server answers that the native client is
+  disabled, say so: there is no fallback.
+- For progression use `foundry_progress_actor` for both single- and
+  multiclass characters: the embedded class ID with the next level, or the
+  exact new class UUID (`class_source`) for a new class. Preview first; never
+  guess player choices.
+- For an authorized reconstruction, use `build_actor` (species, background,
+  first class) and then `progress_actor` one class level at a time in the
+  order the player or GM confirms, both with `choices_from` set to the
+  original: dnd5e's steps are answered from the original's recorded choices
+  where it designates offered options (`recovered` lists them) and everything
+  else is asked. Ability increases are never deduced from final scores, and
+  2014 → 2024 replacements (species, background, subclass) are the player's
+  or GM's decision. Compare the result with `compare_actors`.
 - The player or authorized GM must select or approve any nonhistorical
   alternative. Never invent missing historical evidence or auto-apply an
   unresolved or ambiguous decision. Reconcile spells, features, equipment and
@@ -112,8 +108,9 @@ Foundry documents when appropriate.
   of independent reconstruction or full legality.
 - GM inventory acquisition uses `foundry_give_loot` with exact
   `compendium_items` UUIDs and quantities, preview first, then apply=true.
-  Use `foundry_edit_actor` for equipped items, existing quantities and
-  supported class-specific spell preparation after the appropriate Long Rest.
+  The native build does not hand out starting equipment yet: give it this way.
+  Use `foundry_edit_actor` for equipped items, existing quantities and spell
+  preparation, within dnd5e's prepared-spell maximum.
   Never create functional items or class features with generic CRUD.
 - Only use GM tools when the sender is a GM or Assistant GM and the tool is
   advertised for that identity. Technical repairs and raw character writes
