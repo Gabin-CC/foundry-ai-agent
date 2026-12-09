@@ -38,23 +38,41 @@ const base = { name: "NF E2E", class_source: "Compendium.dnd5e.classes24.Item.ph
   level: 1, abilities: { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 } };
 const choices = {};
 let r = await gm.call("build_actor", base);
-check("native by default (build_actor without engine)", !r.error && ["decision_required", "preview"].includes(r.value?.status), r.error ? r.text.slice(0, 160) : r.value?.status);
+check("native build (no engine argument)", !r.error && ["decision_required", "preview"].includes(r.value?.status), r.error ? r.text.slice(0, 160) : r.value?.status);
+// Stand-in decisions for the test character: valid options as dnd5e lists them (not a player's choices).
+function standIn(s) {
+  switch (s.type) {
+    case "Trait": { const chosen = []; for (const g of s.choices) chosen.push(...g.options.map(o => o.key).filter(k => !chosen.includes(k)).slice(0, g.count)); return { chosen }; }
+    case "ItemChoice": { const seen = new Set(); const pool = [...s.pool, ...(s.compendium ?? [])].filter(o => !o.owned && !o.unavailable && !seen.has(o.name) && seen.add(o.name));
+      return { selected: pool.slice(0, s.count).map(o => o.uuid), ...(s.spell_abilities?.length > 1 ? { ability: s.spell_abilities[0] } : {}) }; }
+    case "ItemGrant": return { selected: s.items.map(x => x.uuid), ...(s.spell_abilities?.length > 1 ? { ability: s.spell_abilities[0] } : {}) };
+    case "AbilityScoreImprovement": {
+      const assignments = {}; let left = s.points;
+      for (const [k, a] of Object.entries(s.abilities).filter(([, a]) => a.can_improve && a.value < a.max)) {
+        const n = Math.min(left, s.cap ?? left, a.max - a.value); if (n > 0) { assignments[k] = n; left -= n; } if (!left) break;
+      }
+      return { type: "asi", assignments };
+    }
+    case "Size": return { size: s.sizes.includes("med") ? "med" : s.sizes[0] };
+    case "HitPoints": return { [s.level]: "avg" };
+    case "Subclass": return { uuid: (s.options.find(o => !o.warning) ?? s.options[0]).uuid };
+  }
+}
 for (let i = 0; i < 30 && r.value?.status === "decision_required"; i++) {
-  const s = r.value.step;
-  if (s) choices[s.key] = s.type === "Trait" ? { chosen: s.choices.flatMap(g => g.options.slice(0, g.count).map(o => o.key)) }
-    : s.type === "ItemChoice" ? { selected: [...s.pool, ...(s.compendium ?? [])].filter(o => !o.owned && !o.unavailable).slice(0, s.count).map(o => o.uuid), ...(s.spell_abilities?.length > 1 ? { ability: s.spell_abilities[0] } : {}) }
-    : s.type === "ItemGrant" ? { selected: s.items.map(x => x.uuid), ...(s.spell_abilities?.length > 1 ? { ability: s.spell_abilities[0] } : {}) }
-    : s.type === "AbilityScoreImprovement" ? { type: "asi", assignments: Object.fromEntries(Object.entries(s.abilities).filter(([, a]) => a.can_improve).slice(0, 2).map(([k]) => [k, 1])) }
-    : s.type === "Size" ? { size: s.sizes[0] } : s.type === "HitPoints" ? { [s.level]: "avg" } : { uuid: s.options?.[0]?.uuid };
+  if (r.value.step) choices[r.value.step.key] = standIn(r.value.step);
   r = await gm.call("build_actor", { ...base, choices });
 }
 check("native build preview completes", r.value?.status === "preview", r.value?.status);
+if (r.value?.status !== "preview") console.log(`   (build stopped: ${JSON.stringify(r.value?.errors ?? r.value?.error ?? r.text).slice(0, 300)})`);
 const made = await gm.call("build_actor", { ...base, choices, apply: true });
 const actorId = made.value?.actor?.id;
 check("native build commit", made.value?.status === "committed" && !!actorId);
-// A legacy-only option without engine is refused with the hint, never run by another engine silently.
+if (!actorId) { console.log(`0 dependent checks run: no test character`); process.exit(1); }
+// The legacy engine is gone: an `engine` argument or a former legacy-only option is refused, never run another way.
+const engineArg = await gm.call("build_actor", { ...base, engine: "legacy" });
+check("engine argument refused (single native engine)", engineArg.error, engineArg.text.slice(0, 120));
 const legacyOpt = await gm.call("build_actor", { ...base, auto_equip: false });
-check("legacy-only option refused with hint", legacyOpt.error && /engine "legacy"/.test(legacyOpt.text));
+check("former legacy-only option refused", legacyOpt.error, legacyOpt.text.slice(0, 120));
 
 try {
   // 2. Player identity: no access before ownership; then their own sheet and rolls, natively.
@@ -62,9 +80,21 @@ try {
   check("player cannot read a character they cannot see", denied.error);
   await gm.call("update_documents", { type: "Actor", updates: [{ _id: actorId, [`ownership.${playerId}`]: 3 }] });
   const sheet = await player.call("actor_sheet", { actor: actorId });
-  check("player reads own sheet (native by default)", !sheet.error && sheet.value?.engine === "native", sheet.error ? sheet.text.slice(0, 160) : "");
+  check("player reads own sheet (native)", !sheet.error, sheet.error ? sheet.text.slice(0, 160) : "");
   const roll = await player.call("check", { actor: actorId, kind: "skill", key: "ath" });
   check("player skill check (native)", !roll.error, roll.error ? roll.text.slice(0, 160) : "");
+
+  // 2b. Audit and edit tools on dnd5e's prepared data (GM): validation, self-comparison, an edit preview, a rest preview.
+  const validation = await gm.call("validate_actor", { actor: actorId });
+  check("validate_actor on dnd5e's data", !validation.error, validation.error ? validation.text.slice(0, 160) : String(validation.value?.status ?? ""));
+  const same = await gm.call("compare_actors", { source: actorId, target: actorId });
+  check("compare_actors (an actor with itself)", !same.error, same.error ? same.text.slice(0, 160) : "");
+  const [sheetGm] = [await gm.call("actor_sheet", { actor: actorId })];
+  const weapon = (sheetGm.value?.objets ?? sheetGm.value?.items ?? []).find?.(o => /weapon|arme/i.test(String(o.type ?? "")));
+  const editPreview = await gm.call("edit_actor", { actor: actorId, ...(weapon?._id ? { equipment: { [weapon._id]: true } } : { quantities: {} }) });
+  check("edit_actor preview (no write)", !editPreview.error, editPreview.error ? editPreview.text.slice(0, 160) : String(editPreview.value?.status ?? ""));
+  const restPreview = await player.call("rest", { actor: actorId, type: "short", apply: false });
+  check("rest preview as the player (native)", !restPreview.error, restPreview.error ? restPreview.text.slice(0, 160) : "");
 
   // 3. Concurrency: simultaneous native calls are queued, not refused.
   const many = await Promise.all([gm.call("actor_sheet", { actor: actorId }), player.call("actor_sheet", { actor: actorId }), gm.call("check", { actor: actorId, kind: "save", key: "str" })]);
