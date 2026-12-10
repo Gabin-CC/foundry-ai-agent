@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { preparePlayerExecution } from "./lib/player-execution.mjs";
+import { verifyMcpIdentity } from "./lib/player-identity.mjs";
 import { sendIdempotentReply } from "./lib/reply-delivery.mjs";
 import { promisify } from "node:util";
 import { FoundryMessageBridge } from "./lib/bridge.mjs";
@@ -57,13 +58,25 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
   // X-Rules-Audience header can never be inherited from an earlier GM.
   let execution;
   if (access === "player") {
-    const prepared=await preparePlayerExecution({env,sender,revision:accessRevision,project:AGENT_DIR,prompt,sessionId});
+    const prepared=await preparePlayerExecution({env,sender,revision:accessRevision,project:AGENT_DIR,prompt,sessionId,worldId});
     if(prepared.blocked){
       console.error("[agent] player preflight blocked at "+prepared.stage);
       return {blocked:true};
     }
     execution=prepared.execution;
   } else {
+    // The configured GM MCP endpoint must be the same world and dedicated
+    // assistant account as the raw Foundry listener. Never inherit another
+    // identity merely because a provider or server is reachable.
+    let verified = false;
+    try {
+      verified = await verifyMcpIdentity(env.FOUNDRY_MCP_URL, env.FOUNDRY_MCP_AUTH_B64,
+        { sender: aiId, audience: "gm", worldId });
+    } catch { /* fixed non-secret diagnostic below */ }
+    if (!verified) {
+      console.error("[agent] GM MCP preflight blocked at identity");
+      return {blocked:true};
+    }
     const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId, standalone: true, agent: "foundry-gm" });
     execution = { binary: "script", args: ["-q", "-e", "-c", command, "/dev/null"],
       env: { ...process.env, RULES_ACCESS_ROLE: access } };
@@ -92,6 +105,12 @@ if (!session) {
   process.exit(1);
 }
 const aiId = session.userId;
+const worldId = session.world?.id;
+if (typeof worldId !== "string" || !worldId.trim() || typeof aiId !== "string" || !aiId.trim()) {
+  console.error("[agent] missing verified Foundry world/assistant identity");
+  await session.close();
+  process.exit(1);
+}
 const users = await session.doc("get", "User", { query: {} }).catch(() => []);
 const usersById = {};
 for (const user of users) usersById[user._id] = { name: user.name, role: user.role };
@@ -115,7 +134,7 @@ const chatReader = new ChatHistoryReader({
 });
 
 const bridge = new FoundryMessageBridge({
-  aiId,
+  aiId, worldId, adoptLegacyCheckpoint: env.BRIDGE_ADOPT_LEGACY_STATE === "1",
   usersById,
   getSenderInfo: async id => {
     const current = await foundry.doc("get", "User", { query: { _id: id } });
@@ -136,7 +155,13 @@ const bridge = new FoundryMessageBridge({
   sendReply: (toId, html, requestId, receipt) => sendIdempotentReply(foundry, aiId, toId, html, requestId,receipt)
 });
 
-await bridge.initialize();
+try { await bridge.initialize(); }
+catch (error) {
+  // Checkpoint migration/mismatch is fatal; do not run OpenCode or poll.
+  console.error("[agent] checkpoint unavailable or identity unverified; inspect state before startup");
+  await foundry.close();
+  process.exit(1);
+}
 
 let stopping = false;
 let fatal = false;

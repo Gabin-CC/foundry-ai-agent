@@ -2,7 +2,9 @@
 
 GM requests continue to use the configured GM/Assistant GM account. Player
 requests require their own Foundry Basic credentials, never the GM secret.
-The bridge verifies the exact sender ID and role through world_info.
+The bridge verifies the exact sender ID, role and current world through world_info.
+GM requests also verify that the MCP identity is the dedicated listener account
+in that world before running the model.
 
 ## Host preparation
 
@@ -16,7 +18,7 @@ The bridge verifies the exact sender ID and role through world_info.
 - Create a service-owned mode-0700 player state directory outside the
   checkout, e.g. /var/lib/foundry-agent/player-sessions. Set
   FOUNDRY_PLAYER_STATE_DIR. Each sender and visible-source revision gets
-  its own directory; previous player session IDs are invalidated once.
+  its own directory scoped to the current world; previous player session IDs are invalidated once.
 - Provision FOUNDRY_PLAYER_AUTH_FILE as a service-owned mode-0600 JSON file
   outside the repository. Map Foundry user IDs to Base64 of their personal
   username:password. Base64 is not encryption. Never use a GM account or
