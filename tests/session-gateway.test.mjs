@@ -54,3 +54,18 @@ test("actual MCP HTTP exchange uses identity-bound gateway, rejects duplicate an
  assert.equal((await client.callTool({name:"progress_actor",arguments:{...args,level:3}})).isError,true);
  assert.equal(mutations().length,1);
 });
+
+test("lost upstream HTTP reply seals the session and no second mutation reaches upstream", {timeout:15000},async t=>{
+ const upstream=await fakeUpstream(t);
+ const root=await mkdtemp(join(tmpdir(),"gateway-loss-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const gateway=await openSessionGateway({url:upstream.url,auth,identity,root,verifySender:async()=>true,callTimeoutMs:2000});t.after(()=>gateway.close());
+ const client=new Client({name:"synthetic-opencode-loss",version:"1"});
+ await client.connect(new StreamableHTTPClientTransport(new URL(gateway.url),{requestInit:{headers:{Authorization:"Basic "+gateway.token}}}));t.after(()=>client.close());
+ upstream.lose();
+ const first=await client.callTool({name:"progress_actor",arguments:{actor:"fixture",apply:true,level:2}});
+ assert.equal(first._meta["foundry/operation"].status,"uncertain");
+ assert.equal(await gateway.uncertain(),true);
+ const second=await client.callTool({name:"progress_actor",arguments:{actor:"fixture",apply:true,level:3}});
+ assert.equal(second.isError,true);
+ assert.equal(upstream.calls.filter(call=>call.name==="progress_actor").length,1);
+});
