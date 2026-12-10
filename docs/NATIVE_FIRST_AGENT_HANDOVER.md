@@ -34,3 +34,8 @@ real OpenCode response/decision shapes, mid-run transaction protections, securit
 fault tests, durable structured pending-decision and operation evidence,
 model-specific usage and latency data, further optimization only after measured
 baseline. Static analysis and synthetic tests cannot qualify real models.
+
+## Candidate follow-up
+See NATIVE_FIRST_AGENT_CANDIDATE.md for combined commit, target MCP heads and
+persistent bridge holds. See NATIVE_FIRST_AGENT_OPERATION_EVIDENCE.md for
+structured private evidence and the remaining native decision/resume limitations.

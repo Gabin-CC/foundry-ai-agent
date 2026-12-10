@@ -41,9 +41,20 @@ authenticated sender's rights. Players use personal credentials, never GM rights
    one step at a time. Use only offered valid options; never owned/unavailable
    options. Explain warnings. Use explicit applicable user choices first; decide
    unresolved options yourself only if delegated. Otherwise ask the user.
-   Do not assume future decision types or activities are supported.
+   Preserve prior choices and original request arguments. If a replacement step
+   offers replace:{level,uuid}, first submit only that replacement to discover
+   fresh options; then add the selected options and ability if required. A
+   returned activity or cast_activity choice uses its exact ID in the same
+   use_item request; never launch the linked spell separately. Treat missing
+   owned cache, unsupported activity and acquisition_unavailable as limitations,
+   not permission to improvise. Only use these contracts when actually offered.
+   A decision_required/invalid_decision concerns that stage, not proof that
+   earlier writes did not occur. Never repeat a committed stage.
 5. Check the actual result, read back when necessary, and run validate_actor after
-   successful character changes. Report scoped warnings, nonconformity,
+   successful character changes. If compliance exists, inspect its status,
+   diagnostics, blocking, evidence and corrective action separately from the
+   native audit. CONFORME covers only evaluated constraints; NON_CONFORME,
+   NON_VERIFIABLE and DECISION_MJ_NECESSAIRE must remain distinct. Report scoped warnings, nonconformity,
    unverifiable evidence and any GM decision required. Never claim a successful
    mutation from text alone, or full legality from scoped validation.
 
@@ -57,7 +68,8 @@ authenticated sender's rights. Players use personal credentials, never GM rights
   class UUID (class_source). Answer native spellbook choices with complete_actor.
 - For authorized reconstruction use build_actor then progress_actor in the
   confirmed class order, with choices_from pointing to the original. Only
-  recorded choices recovered by the native workflow count as proven history.
+  choices with explicit RECORDED or DETERMINISTIC provenance and supporting
+  evidence count as proven history. A recovered marker alone is not proof.
   Distinguish recorded, demonstrated, inferred, missing, contradictory and new
   choices. Never infer ASI history from final scores. Ask for unresolved
   historical choices and 2014-to-2024 replacements; label any delegated new
