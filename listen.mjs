@@ -1,8 +1,11 @@
 // Foundry chat -> OpenCode bridge (shared AI Assistant GM).
 // See README.md for configuration and checkpoint/restart behavior.
 import { execFile } from "node:child_process";
+import { performance } from "node:perf_hooks";
 import { join } from "node:path";
+import { deploymentScope as computeDeploymentScope } from "./lib/deployment-scope.mjs";
 import { preparePlayerExecution } from "./lib/player-execution.mjs";
+import { verifyMcpIdentity } from "./lib/player-identity.mjs";
 import { sendIdempotentReply } from "./lib/reply-delivery.mjs";
 import { promisify } from "node:util";
 import { FoundryMessageBridge } from "./lib/bridge.mjs";
@@ -16,6 +19,8 @@ import { createRulesReplyGuard } from "./lib/rules-guard.mjs";
 import { accessRole, createMcpRulesSourceLister, createPlayerRulesRevision } from "./lib/rules-access.mjs";
 
 const env = process.env;
+// Distinguish intentionally cloned worlds even when IDs match, via operator scope.
+const deploymentScope=computeDeploymentScope(env);
 const AI_USER = env.AI_USER || "AI";
 const AI_PASS = env.AI_PASSWORD || "";
 const ADMIN_PASS = env.ADMIN_PASSWORD || "";
@@ -51,25 +56,47 @@ const FoundrySession = await loadFoundrySession(env.FOUNDRY_MCP_MODULE);
 
 // The OpenCode V2 CLI emits newline-delimited JSON inside this PTY.
 async function askOpencode(prompt, sessionId, { role, sender, accessRevision } = {}) {
+  const preflightStarted=performance.now();
   const access = accessRole(role);
   // V2 normally reuses a shared server whose MCP environment belongs to the
   // first caller. Use a private server for each request so a player's
   // X-Rules-Audience header can never be inherited from an earlier GM.
   let execution;
   if (access === "player") {
-    const prepared=await preparePlayerExecution({env,sender,revision:accessRevision,project:AGENT_DIR,prompt,sessionId});
+    const prepared=await preparePlayerExecution({env,sender,revision:accessRevision,project:AGENT_DIR,prompt,sessionId,worldId,deploymentScope,foundryRole:role});
     if(prepared.blocked){
       console.error("[agent] player preflight blocked at "+prepared.stage);
       return {blocked:true};
     }
     execution=prepared.execution;
   } else {
+    // The configured GM MCP endpoint must be the same world and dedicated
+    // assistant account as the raw Foundry listener. Never inherit another
+    // identity merely because a provider or server is reachable.
+    let verified = false;
+    try {
+      verified = await verifyMcpIdentity(env.FOUNDRY_MCP_URL, env.FOUNDRY_MCP_AUTH_B64,
+        { sender: aiId, audience: "gm", worldId });
+    } catch { /* fixed non-secret diagnostic below */ }
+    if (!verified) {
+      console.error("[agent] GM MCP preflight blocked at identity");
+      return {blocked:true};
+    }
     const command = opencodeRunCommand({ binary: OPENCODE, prompt, sessionId, standalone: true, agent: "foundry-gm" });
     execution = { binary: "script", args: ["-q", "-e", "-c", command, "/dev/null"],
       env: { ...process.env, RULES_ACCESS_ROLE: access } };
   }
   let result;
+  const preflightMs=Math.round(performance.now()-preflightStarted);
+  const executionStarted=performance.now();
+  let heartbeat;
   try {
+    heartbeat=setInterval(()=>{
+      // V2.4.2 CLI emits terminal tool events only. Silence cannot identify
+      // an in-flight MCP call or distinguish provider and native latency.
+      console.error("[agent] OpenCode still running; elapsed_ms="+Math.round(performance.now()-executionStarted));
+    },30000);
+    heartbeat.unref();
     result = await run(execution.binary, execution.args,
       { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
   } catch (error) {
@@ -77,12 +104,18 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
     const kind=error?.killed?"interrupted_or_timeout":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"process_failure";
     console.error("[agent] OpenCode execution: "+kind);
     throw new Error("OpenCode execution failed; no unsandboxed player fallback");
-  }
+  } finally { if(heartbeat)clearInterval(heartbeat); }
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
   const parsed = parseOpencodeEvents(raw, sessionId);
-  if (!parsed.text || !parsed.sessionID) {
+  if (!parsed.transactionUncertain && (!parsed.text || !parsed.sessionID)) {
     throw new Error("OpenCode V2 returned an incomplete result; retry after checking model and session state");
   }
+  parsed.timings={preflightMs,cliExecutionMs:Math.round(performance.now()-executionStarted)};
+  console.error("[agent] OpenCode result: "+JSON.stringify({
+    preflightMs:parsed.timings.preflightMs,cliExecutionMs:parsed.timings.cliExecutionMs,
+    toolEvents:parsed.toolTrace.length,traceTruncated:parsed.traceTruncated,
+    observedSteps:parsed.usage.observedSteps,transactionUncertain:parsed.transactionUncertain
+  }));
   return parsed;
 }
 
@@ -92,6 +125,12 @@ if (!session) {
   process.exit(1);
 }
 const aiId = session.userId;
+const worldId = session.world?.id;
+if (typeof worldId !== "string" || !worldId.trim() || typeof aiId !== "string" || !aiId.trim()) {
+  console.error("[agent] missing verified Foundry world/assistant identity");
+  await session.close();
+  process.exit(1);
+}
 const users = await session.doc("get", "User", { query: {} }).catch(() => []);
 const usersById = {};
 for (const user of users) usersById[user._id] = { name: user.name, role: user.role };
@@ -115,7 +154,7 @@ const chatReader = new ChatHistoryReader({
 });
 
 const bridge = new FoundryMessageBridge({
-  aiId,
+  aiId, worldId, deploymentScope, adoptLegacyCheckpoint: env.BRIDGE_ADOPT_LEGACY_STATE === "1",
   usersById,
   getSenderInfo: async id => {
     const current = await foundry.doc("get", "User", { query: { _id: id } });
@@ -136,7 +175,13 @@ const bridge = new FoundryMessageBridge({
   sendReply: (toId, html, requestId, receipt) => sendIdempotentReply(foundry, aiId, toId, html, requestId,receipt)
 });
 
-await bridge.initialize();
+try { await bridge.initialize(); }
+catch (error) {
+  // Checkpoint migration/mismatch is fatal; do not run OpenCode or poll.
+  console.error("[agent] checkpoint unavailable or identity unverified; inspect state before startup");
+  await foundry.close();
+  process.exit(1);
+}
 
 let stopping = false;
 let fatal = false;
