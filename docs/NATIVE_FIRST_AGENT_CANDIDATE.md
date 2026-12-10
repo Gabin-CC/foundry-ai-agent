@@ -34,3 +34,19 @@ MCP #177 40343975a4ec8db22a0c2712b3d19aa07f051ebd
 #180 a2ed3adeded8978d195872583e90578e3439d99e
 #181 26ed672d21b96151540c47637e6992b6397f889d
 These are reviewed independent heads, not a deployed or integrated server SHA.
+
+## Deployment scope and exact roles
+A new BRIDGE_INSTANCE_ID is required at startup: unique non-secret label per
+installation, including disposable clones. The checkpoint binds a hash of this
+label and configured raw Foundry/MCP endpoints, in addition to world and AI
+IDs. A prior unscoped checkpoint requires explicit verified adoption, no pending
+journal or hold, and fresh sessions. Changing the endpoint or deployment label
+cannot silently reuse a scoped file. Player home keys include the deployment
+scope; use separate roots and state paths for clones. The offline hold release
+also requires --scope=CHECKPOINT_SCOPE for a scoped file. Never copy a scoped
+checkpoint to a clone. Keep separate GM OpenCode data/config roots or service
+accounts for separate installations. These are local configuration safeguards,
+not proof of remote instance uniqueness: indistinguishable clones at the same
+endpoints with reused labels require operator isolation or Agent 1 server-issued
+instance identity. Exact personal role is checked at preflight as well as world
+and account; in-flight revocation remains a server enforcement issue.

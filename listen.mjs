@@ -2,6 +2,7 @@
 // See README.md for configuration and checkpoint/restart behavior.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { deploymentScope as computeDeploymentScope } from "./lib/deployment-scope.mjs";
 import { preparePlayerExecution } from "./lib/player-execution.mjs";
 import { verifyMcpIdentity } from "./lib/player-identity.mjs";
 import { sendIdempotentReply } from "./lib/reply-delivery.mjs";
@@ -17,6 +18,8 @@ import { createRulesReplyGuard } from "./lib/rules-guard.mjs";
 import { accessRole, createMcpRulesSourceLister, createPlayerRulesRevision } from "./lib/rules-access.mjs";
 
 const env = process.env;
+// Distinguish intentionally cloned worlds even when IDs match, via operator scope.
+const deploymentScope=computeDeploymentScope(env);
 const AI_USER = env.AI_USER || "AI";
 const AI_PASS = env.AI_PASSWORD || "";
 const ADMIN_PASS = env.ADMIN_PASSWORD || "";
@@ -58,7 +61,7 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
   // X-Rules-Audience header can never be inherited from an earlier GM.
   let execution;
   if (access === "player") {
-    const prepared=await preparePlayerExecution({env,sender,revision:accessRevision,project:AGENT_DIR,prompt,sessionId,worldId});
+    const prepared=await preparePlayerExecution({env,sender,revision:accessRevision,project:AGENT_DIR,prompt,sessionId,worldId,deploymentScope,foundryRole:role});
     if(prepared.blocked){
       console.error("[agent] player preflight blocked at "+prepared.stage);
       return {blocked:true};
@@ -134,7 +137,7 @@ const chatReader = new ChatHistoryReader({
 });
 
 const bridge = new FoundryMessageBridge({
-  aiId, worldId, adoptLegacyCheckpoint: env.BRIDGE_ADOPT_LEGACY_STATE === "1",
+  aiId, worldId, deploymentScope, adoptLegacyCheckpoint: env.BRIDGE_ADOPT_LEGACY_STATE === "1",
   usersById,
   getSenderInfo: async id => {
     const current = await foundry.doc("get", "User", { query: { _id: id } });
