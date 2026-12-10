@@ -105,8 +105,8 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision, gu
   execution.env={...execution.env,FOUNDRY_MCP_URL:gateway.url,FOUNDRY_MCP_AUTH_B64:gateway.token};
   let parsed, failed=false;
   try {
-    const result=await run(execution.binary,execution.args,
-      {cwd:AGENT_DIR,env:execution.env,maxBuffer:16*1024*1024,timeout:OPENCODE_TIMEOUT_MS});
+    const result=await run(execution.binary, execution.args,
+      { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
     parsed=parseOpencodeEvents(String(result.stdout||"").replace(/\x1b\[[0-9;]*m/g,""),sessionId);
     if(!parsed.transactionUncertain&&(!parsed.text||!parsed.sessionID))failed=true;
   }catch(error){
