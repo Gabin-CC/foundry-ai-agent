@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createSessionMutationGuard, operationIdentity, readOnlyCall } from "../lib/session-mutation-guard.mjs";
-const identity={world:"world",sender:"player",principal:"player",role:"player",conversation:"conversation",revision:"revision"};
+const identity={world:"world",sender:"player",principal:"player",role:"player",conversation:"conversation",request:"request",revision:"revision"};
 const catalog=new Map(["progress_actor","edit_actor","actor_sheet","roll","unclassified","send_chat"].map(name=>[name,{name,inputSchema:{properties:name==="unclassified"?{}:{operation_id:{type:"string"}}}}]));
 const ack=(id,status="acknowledged")=>({content:[{type:"text",text:"{}"}],_meta:{"foundry/operation":{id,status}}});
 async function setup(t,overrides={}){
@@ -17,7 +17,7 @@ const write={actor:"synthetic",level:2,apply:true};
 test("canonical operation identity binds world, sender, principal, role, revision and conversation",()=>{
  const id=operationIdentity(identity,"progress_actor",write);
  assert.equal(id,operationIdentity(identity,"progress_actor",{apply:true,level:2,actor:"synthetic",operation_id:"model-ignored"}));
- for(const field of ["world","sender","principal","role","conversation","revision"])
+ for(const field of ["world","sender","principal","role","conversation","request","revision"])
   assert.notEqual(id,operationIdentity({...identity,[field]:"different"},"progress_actor",write));
  assert.notEqual(id,operationIdentity(identity,"progress_actor",{...write,level:3}));
 });
@@ -81,4 +81,23 @@ test("in-flight mutation is fenced and a response loss seal survives acknowledge
  assert.equal(await guard.uncertain(),true);
  const restarted=await createSessionMutationGuard(opts);
  assert.equal((await restarted.call("progress_actor",{...write,level:3})).isError,true);
+});
+
+test("new trusted chat request permits intentional identical operation, unless fenced",async t=>{
+ const {guard,opts,calls}=await setup(t);
+ assert.equal((await guard.call("roll",{formula:"1d20"})).isError,undefined);
+ const next=await createSessionMutationGuard({...opts,identity:{...identity,request:"new-request"}});
+ assert.equal((await next.call("roll",{formula:"1d20"})).isError,undefined);
+ assert.notEqual(calls[0].args.operation_id,calls[1].args.operation_id);
+});
+test("upstream acknowledgement alone does not clear pending delivery on restart",async t=>{
+ const {guard,opts,calls}=await setup(t);
+ assert.equal((await guard.call("progress_actor",write,{deferDelivery:true})).isError,undefined);
+ assert.equal(await guard.uncertain(),true);
+ assert.equal((await guard.call("progress_actor",{...write,level:3})).isError,true);
+ const restarted=await createSessionMutationGuard(opts);
+ assert.equal((await restarted.call("progress_actor",{...write,level:3})).isError,true);
+ await guard.finishDelivery(false);
+ assert.equal(await guard.uncertain(),true);
+ assert.equal(calls.length,1);
 });
