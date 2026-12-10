@@ -89,6 +89,11 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
     // Classify only fixed categories; never print raw child errors or output.
     const kind=error?.killed?"interrupted_or_timeout":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"process_failure";
     console.error("[agent] OpenCode execution: "+kind);
+    // execFile rejects on non-zero exit but may retain valid NDJSON evidence.
+    try {
+      const observed = parseOpencodeEvents(String(error?.stdout || "").replace(/\x1b\[[0-9;]*m/g, ""), sessionId);
+      if (observed.transactionUncertain) return { ...observed, text: "", ruleCalls: [] };
+    } catch { /* No trustworthy positive reconciliation evidence. */ }
     throw new Error("OpenCode execution failed; no unsandboxed player fallback");
   }
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
