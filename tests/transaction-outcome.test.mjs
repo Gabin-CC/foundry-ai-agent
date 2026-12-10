@@ -58,3 +58,13 @@ test("candidate metadata and replay guard stop writes without trusting nested pr
  assert.equal(requiresReconciliation({status:"completed",output:JSON.stringify({_meta:{"foundry/operation":{status:"acknowledged"}},content:[]})}),false);
  assert.equal(requiresReconciliation({status:"completed",output:JSON.stringify({description:"Operation ID already recorded (uncertain); no replay"})}),false);
 });
+
+ test("error events cannot erase reconciliation evidence or accept success prose", () => {
+  const uncertain={type:"tool_use",sessionID:"ses_test",part:{type:"tool",tool:"foundry_progress_actor",state:result(warning)}};
+  const error={type:"error",sessionID:"ses_test"};
+  for(const stream of [[uncertain,error],[error,uncertain],[uncertain,{type:"text",sessionID:"ses_other",part:{text:"private"}}]]) {
+    const parsed=parseOpencodeEvents(stream.map(JSON.stringify).join("\n"),"ses_test");
+    assert.equal(parsed.transactionUncertain,true);assert.equal(parsed.text,"");assert.deepEqual(parsed.ruleCalls,[]);
+  }
+  assert.throws(()=>parseOpencodeEvents(JSON.stringify(error),"ses_test"),/error event/);
+ });
