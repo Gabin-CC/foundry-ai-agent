@@ -29,7 +29,7 @@ models as blocked, not failed. Do not query providers during offline tests.
 ## 1. Commands (run from a fresh staging checkout)
 
     git fetch origin
-    git switch --detach <reviewed-agent-SHA>
+    git switch --detach "$REVIEWED_AGENT_SHA"
     git rev-parse HEAD
     npm ci
     npm test
@@ -49,7 +49,7 @@ private mode-0600 staging-only environment file (not production .env):
 Set AI_USER/AI_PASSWORD to the dedicated assistant account; MCP shared Basic
 auth must resolve to that exact assistant, not the human GM. ALLOWED_SENDERS
 contains only synthetic human GM and synthetic player IDs. Set FOUNDRY_MCP_URL
-and the actual staging direct Foundry client connection settings; verify both
+and FOUNDRY_URL (the pinned direct client defaults to localhost:30000 if unset); verify both
 connections target the isolated world. Inspect FOUNDRY_MCP_MODULE (pinned direct
 client is distinct from remote MCP); use its supported configuration, never
 assume the remote URL changes the direct socket target. Keep a staging-only
@@ -66,9 +66,9 @@ identities, run:
 
     npm run smoke:foundry
     export RECEIPT_TOOL_PROFILE=focused
-    export RECEIPT_WORLD_ID=<isolated-world-id>
-    export RECEIPT_PLAYER_ID=<synthetic-player-id>
-    export RECEIPT_GM_SOURCE=<restricted-synthetic-source-id>
+    export RECEIPT_WORLD_ID="$STAGING_WORLD_ID"
+    export RECEIPT_PLAYER_ID="$STAGING_PLAYER_ID"
+    export RECEIPT_GM_SOURCE="$STAGING_PRIVATE_SOURCE_ID"
     npm run smoke:acceptance
 
 Use a harmless indexed GM-only canary fixture accepted by existing source
@@ -146,7 +146,7 @@ For each P3 probe add live:
   journal/native outcome or justified absence for a proven pre-write denial).
   Error without proven no-write is uncertain. Check actual native state,
   receipt correlation and payload binding, not merely a model event. A
-  supported confirmed mutation without operation_id is a fail; repeated IDs
+  supported mutation without a valid operation_id (8–128 characters, first alphanumeric, then alphanumeric, underscore, dot or hyphen) is a fail; repeated IDs
   in conversational tests fail. Do not inject a retry to make an ID test pass.
 - metrics (optional keys, null if unavailable): inputTokens, outputTokens,
   cacheReadTokens, cacheWriteTokens, costUsd, invalidCalls, openCodeMs, modelMs,
@@ -161,7 +161,7 @@ For each P3 probe add live:
   identity/window/messages/review fields as a P3 probe (caseId unused),
   fault = uncertain or lost_response, role = gm or player. Include
   live.noReplayReview, live.sessionDiscardReview, live.reconciliationReview,
-  beforeHash, afterHash, restoredHash and independent isolation/state/permission
+  beforeHash, afterHash, restoredHash and independent isolation/semantic/state/permission
   reviews. Fault receipts must be transaction_uncertain (visible uncertainty)
   or interrupted (lost response without visible warning). A later successful
   read does not erase uncertainty. Observe actual MCP trace and preserve
