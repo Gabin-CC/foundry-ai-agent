@@ -65,10 +65,14 @@ whispers merely because the model backend changed.
 
 - The bridge fails startup **before connecting to Foundry** if `OPENCODE_BIN`
   is missing or its version does not have major version `2`.
-- Failed OpenCode calls, error events, incomplete output or unexpected session
-  IDs **do not advance the Foundry chat cursor** and do not produce an error
-  whisper. The message is retried during a later poll. Fix the model/provider
-  failure to allow progress; later requests from that player must wait.
+- The bridge journals the request before starting OpenCode. Failed calls,
+  error events, incomplete output or unexpected session IDs produce an
+  interruption notice and discard the session; delivery/checkpoint failures
+  retry delivery, not model execution. Never replay a possibly applied action.
+- Recognized MCP transaction uncertainty or reconciliation warnings override
+  model prose with a private notice, discard the session and record a bounded
+  receipt. This is post-run detection, not a per-tool interception mechanism;
+  the MCP enforces its own mutation quarantine. Reconcile with the operator.
 - A restart within V2 keeps V2 sessions as before (until the configured
   inactivity/message limit resets a conversation).
 - Rollback to a V1 runtime is not supported with the new bridge. Do not reuse

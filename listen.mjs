@@ -80,7 +80,7 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
   }
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
   const parsed = parseOpencodeEvents(raw, sessionId);
-  if (!parsed.text || !parsed.sessionID) {
+  if (!parsed.transactionUncertain && (!parsed.text || !parsed.sessionID)) {
     throw new Error("OpenCode V2 returned an incomplete result; retry after checking model and session state");
   }
   return parsed;
