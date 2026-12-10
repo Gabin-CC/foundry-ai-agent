@@ -2,6 +2,7 @@
 // See README.md for configuration and checkpoint/restart behavior.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { openSessionGateway } from "./lib/session-gateway.mjs";
 import { preparePlayerExecution } from "./lib/player-execution.mjs";
 import { verifyMcpIdentity } from "./lib/player-identity.mjs";
 import { sendIdempotentReply } from "./lib/reply-delivery.mjs";
@@ -51,7 +52,7 @@ console.error(`[agent] verified OpenCode ${info.version} (V2 only); request time
 const FoundrySession = await loadFoundrySession(env.FOUNDRY_MCP_MODULE);
 
 // The OpenCode V2 CLI emits newline-delimited JSON inside this PTY.
-async function askOpencode(prompt, sessionId, { role, sender, accessRevision } = {}) {
+async function askOpencode(prompt, sessionId, { role, sender, accessRevision, guardConversation, requestId } = {}) {
   const access = accessRole(role);
   // V2 normally reuses a shared server whose MCP environment belongs to the
   // first caller. Use a private server for each request so a player's
@@ -81,21 +82,49 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
     execution = { binary: "script", args: ["-q", "-e", "-c", command, "/dev/null"],
       env: { ...process.env, RULES_ACCESS_ROLE: access } };
   }
-  let result;
+  let gateway;
   try {
-    result = await run(execution.binary, execution.args,
+    gateway=await openSessionGateway({
+      url:execution.env.FOUNDRY_MCP_URL,auth:execution.env.FOUNDRY_MCP_AUTH_B64,
+      identity:{world:worldId,sender,principal:access==="player"?sender:aiId,
+        role:access,revision:accessRevision,conversation:guardConversation,request:requestId},
+      root:STATE_FILE+".mutation-guard",
+      verifySender:async()=>{
+        const users=await foundry.doc("get","User",{query:{_id:sender}});
+        const user=users.find(u=>u._id===sender);
+        if(!user||user.role!==role)return false;
+        return access!=="player"||await playerRulesRevision()===accessRevision;
+      }
+    });
+  }catch{
+    console.error("[agent] session gateway preflight blocked");
+    return {blocked:true};
+  }
+  // Existing immutable project configuration resolves these variables.
+  // Never send the upstream endpoint or personal credential to OpenCode.
+  execution.env={...execution.env,FOUNDRY_MCP_URL:gateway.url,FOUNDRY_MCP_AUTH_B64:gateway.token};
+  for(const key of ["AI_PASSWORD","ADMIN_PASSWORD","FOUNDRY_PLAYER_AUTH_FILE","FOUNDRY_MCP_MODULE"])delete execution.env[key];
+  let parsed, failed=false;
+  try {
+    const result=await run(execution.binary, execution.args,
       { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
-  } catch (error) {
-    // Classify only fixed categories; never print raw child errors or output.
-    const kind=error?.killed?"interrupted_or_timeout":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"process_failure";
-    console.error("[agent] OpenCode execution: "+kind);
-    throw new Error("OpenCode execution failed; no unsandboxed player fallback");
+    parsed=parseOpencodeEvents(String(result.stdout||"").replace(/\x1b\[[0-9;]*m/g,""),sessionId);
+    if(!parsed.transactionUncertain&&(!parsed.text||!parsed.sessionID))failed=true;
+  }catch(error){
+    failed=true;
+    try{parsed=parseOpencodeEvents(String(error?.stdout||"").replace(/\x1b\[[0-9;]*m/g,""),sessionId);}catch{}
+    console.error("[agent] OpenCode execution interrupted");
+  }finally{
+    try{
+      if(parsed?.transactionUncertain||(failed&&gateway.hasForwarded()))await gateway.seal();
+      await gateway.close();
+      if(await gateway.uncertain())return {transactionUncertain:true,text:"",ruleCalls:[],toolTrace:parsed?.toolTrace||[],traceTruncated:parsed?.traceTruncated===true};
+    }catch{
+      await gateway.close().catch(()=>{});
+      return {transactionUncertain:true,text:"",ruleCalls:[]};
+    }
   }
-  const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
-  const parsed = parseOpencodeEvents(raw, sessionId);
-  if (!parsed.transactionUncertain && (!parsed.text || !parsed.sessionID)) {
-    throw new Error("OpenCode V2 returned an incomplete result; retry after checking model and session state");
-  }
+  if(failed)throw Error("OpenCode execution failed; no automatic replay");
   return parsed;
 }
 

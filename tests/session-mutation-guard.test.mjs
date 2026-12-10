@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createSessionMutationGuard, operationIdentity, readOnlyCall } from "../lib/session-mutation-guard.mjs";
+const identity={world:"world",sender:"player",principal:"player",role:"player",conversation:"conversation",request:"request",revision:"revision"};
+const catalog=new Map(["progress_actor","edit_actor","actor_sheet","roll","unclassified","send_chat"].map(name=>[name,{name,inputSchema:{properties:name==="unclassified"?{}:{operation_id:{type:"string"}}}}]));
+const ack=(id,status="acknowledged")=>({content:[{type:"text",text:"{}"}],_meta:{"foundry/operation":{id,status}}});
+async function setup(t,overrides={}){
+ const root=await mkdtemp(join(tmpdir(),"agent-fence-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const calls=[];let verified=true;
+ const opts={root,identity,catalog,verify:async()=>verified,forward:async(name,args)=>{calls.push({name,args});return ack(args.operation_id);},...overrides};
+ return {opts,calls,setVerified:v=>{verified=v;},guard:await createSessionMutationGuard(opts)};
+}
+const write={actor:"synthetic",level:2,apply:true};
+test("canonical operation identity binds world, sender, principal, role, revision and conversation",()=>{
+ const id=operationIdentity(identity,"progress_actor",write);
+ assert.equal(id,operationIdentity(identity,"progress_actor",{apply:true,level:2,actor:"synthetic",operation_id:"model-ignored"}));
+ for(const field of ["world","sender","principal","role","conversation","request","revision"])
+  assert.notEqual(id,operationIdentity({...identity,[field]:"different"},"progress_actor",write));
+ assert.notEqual(id,operationIdentity(identity,"progress_actor",{...write,level:3}));
+});
+test("duplicate after restart is not forwarded, including fresh model ID",async t=>{
+ const {guard,opts,calls}=await setup(t);
+ assert.equal((await guard.call("progress_actor",{...write,operation_id:"model-first"})).isError,undefined);
+ assert.equal(calls[0].args.operation_id,operationIdentity(identity,"progress_actor",write));
+ const restarted=await createSessionMutationGuard(opts);
+ assert.equal((await restarted.call("progress_actor",{...write,operation_id:"model-second"})).isError,true);
+ assert.equal(calls.length,1);
+ assert.equal((await restarted.call("progress_actor",{...write,level:3,operation_id:"model-first"})).isError,true);
+ assert.equal(calls.length,1);
+ assert.equal((await restarted.call("progress_actor",{...write,level:3})).isError,undefined);
+ assert.equal(calls.length,2);
+});
+test("role mismatch is checked before forwarding and cannot clear persistent uncertainty",async t=>{
+ const {guard,opts,calls,setVerified}=await setup(t);
+ setVerified(false);assert.equal((await guard.call("progress_actor",write)).isError,true);assert.equal(calls.length,0);
+ setVerified(true);await guard.seal();
+ const changed=await createSessionMutationGuard({...opts,identity:{...identity,role:"gm",principal:"assistant",conversation:"new"}});
+ assert.equal((await changed.call("progress_actor",write))._meta["foundry/operation"].status,"uncertain");
+ assert.equal(calls.length,0);
+ const other=await createSessionMutationGuard({...opts,identity:{...identity,sender:"other",principal:"other"}});
+ assert.equal((await other.call("progress_actor",write)).isError,undefined);
+ assert.equal(calls.length,1);
+});
+test("lost, malformed, mismatched and uncertain replies quarantine mutations across restart",async t=>{
+ for(const response of [()=>{throw Error("transport lost");},()=>({content:[]}),()=>ack("wrong-id"),id=>ack(id,"uncertain"),id=>({...ack(id),isError:true})]){
+  const calls=[];
+  const {opts,guard}=await setup(t,{forward:async(name,args)=>{calls.push(name);return name==="actor_sheet"?{content:[]}:response(args.operation_id);}});
+  const first=await guard.call("progress_actor",write);
+  assert.equal(first._meta["foundry/operation"].status,"uncertain");
+  assert.equal(await guard.uncertain(),true);
+  assert.equal((await guard.call("edit_actor",{actor:"synthetic",apply:true})).isError,true);
+  assert.deepEqual(await guard.call("actor_sheet",{actor:"synthetic"}),{content:[]});
+  const restart=await createSessionMutationGuard({...opts,identity:{...identity,conversation:"new"}});
+  assert.equal((await restart.call("roll",{formula:"1d20"})).isError,true);
+  assert.deepEqual(calls,["progress_actor","actor_sheet"]);
+ }
+});
+test("explicit previews read; unknown mutation without operation contract and chat are refused",async t=>{
+ const {guard,calls}=await setup(t);
+ assert.equal(readOnlyCall("progress_actor",{apply:false}),true);
+ assert.equal(readOnlyCall("progress_actor",{apply:true}),false);
+ assert.equal(readOnlyCall("rest",{}),false);
+ await guard.call("progress_actor",{...write,apply:false,operation_id:"model-test"});
+ assert.equal(calls[0].args.operation_id,undefined);
+ assert.equal((await guard.call("unclassified",{})).isError,true);
+ assert.equal((await guard.call("send_chat",{})).isError,true);
+ assert.equal(calls.length,1);
+});
+test("in-flight mutation is fenced and a response loss seal survives acknowledgement",async t=>{
+ let release,started;
+ const entered=new Promise(ok=>{started=ok;});
+ const wait=new Promise(ok=>{release=ok;});
+ const {guard,opts}=await setup(t,{forward:async(_name,args)=>{started();await wait;return ack(args.operation_id);}});
+ const first=guard.call("progress_actor",write);
+ await entered;
+ assert.equal((await guard.call("edit_actor",{actor:"synthetic",apply:true})).isError,true);
+ await guard.seal();release();await first;
+ assert.equal(await guard.uncertain(),true);
+ const restarted=await createSessionMutationGuard(opts);
+ assert.equal((await restarted.call("progress_actor",{...write,level:3})).isError,true);
+});
+
+test("new trusted chat request permits intentional identical operation, unless fenced",async t=>{
+ const {guard,opts,calls}=await setup(t);
+ assert.equal((await guard.call("roll",{formula:"1d20"})).isError,undefined);
+ const next=await createSessionMutationGuard({...opts,identity:{...identity,request:"new-request"}});
+ assert.equal((await next.call("roll",{formula:"1d20"})).isError,undefined);
+ assert.notEqual(calls[0].args.operation_id,calls[1].args.operation_id);
+});
+test("upstream acknowledgement alone does not clear pending delivery on restart",async t=>{
+ const {guard,opts,calls}=await setup(t);
+ assert.equal((await guard.call("progress_actor",write,{deferDelivery:true})).isError,undefined);
+ assert.equal(await guard.uncertain(),true);
+ assert.equal((await guard.call("progress_actor",{...write,level:3})).isError,true);
+ const restarted=await createSessionMutationGuard(opts);
+ assert.equal((await restarted.call("progress_actor",{...write,level:3})).isError,true);
+ await guard.finishDelivery(false);
+ assert.equal(await guard.uncertain(),true);
+ assert.equal(calls.length,1);
+});
