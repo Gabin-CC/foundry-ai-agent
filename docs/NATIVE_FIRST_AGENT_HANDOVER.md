@@ -39,3 +39,9 @@ baseline. Static analysis and synthetic tests cannot qualify real models.
 See NATIVE_FIRST_AGENT_CANDIDATE.md for combined commit, target MCP heads and
 persistent bridge holds. See NATIVE_FIRST_AGENT_OPERATION_EVIDENCE.md for
 structured private evidence and the remaining native decision/resume limitations.
+
+Candidate live recipe: NATIVE_FIRST_AGENT_LIVE_MODEL_RECIPE.md. Use the
+one-whisper runner only after explicit staging/provider authorization. The
+experimental OpenCode v2.4.2 hook is not enabled; see NATIVE_FIRST_AGENT_OPENCODE_HOOKS.md.
+Deployment scope is mandatory at startup; see NATIVE_FIRST_AGENT_CANDIDATE.md.
+All real-model and native staging results remain NOT RUN.
