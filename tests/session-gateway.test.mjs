@@ -11,7 +11,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { openSessionGateway } from "../lib/session-gateway.mjs";
 const auth=Buffer.from("synthetic:secret").toString("base64");
-const identity={world:"fixture-world",sender:"fixture-player",principal:"fixture-player",role:"player",conversation:"fixture-conversation"};
+const identity={world:"fixture-world",sender:"fixture-player",principal:"fixture-player",role:"player",conversation:"fixture-conversation",request:"fixture-request"};
 const tools=["world_info","progress_actor","actor_sheet","send_chat"].map(name=>({name,inputSchema:{type:"object",properties:{operation_id:{type:"string"},apply:{type:"boolean"},actor:{type:"string"},level:{type:"number"}}}}));
 async function fakeUpstream(t){
  const calls=[];let lose=false;
