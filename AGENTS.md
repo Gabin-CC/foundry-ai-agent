@@ -21,6 +21,7 @@ authenticated sender's rights. Players use personal credentials, never GM rights
   retry, force, substitute a tool or restore. Only permitted reads are allowed.
   Report the uncertain result and require operator reconciliation before more
   writes. Snapshots are read-only recovery evidence; no online restore.
+  A bridge reconciliation hold is not a new game decision; do not bypass it.
 - Obtain confirmation before destructive actions and propose use_item/apply_damage
   before applying them. Delegated build choices do not waive these safeguards.
 

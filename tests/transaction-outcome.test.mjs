@@ -47,5 +47,6 @@ test("bridge overrides success prose, discards uncertain session and retries del
   assert.doesNotMatch(replies[0].html,/Success/);
   messages.push({_id:"two",timestamp:2,user:"p",content:"inspect",whisper:["ai"]});
   await bridge.poll();await bridge.waitForIdle();
-  assert.deepEqual(sessions,[undefined,undefined]);
+  assert.deepEqual(sessions,[undefined]);
+  assert.equal(replies.at(-1).receipt.status,"reconciliation_required");
 });
