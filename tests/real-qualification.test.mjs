@@ -11,15 +11,16 @@ test("missing metrics are null, observed zero is zero, private IDs are omitted",
   assert.ok(!JSON.stringify(r).includes("secret-id"));
 });
 test("no write after uncertainty, even with new ID or denial",()=>{
-  const r=inspectLive(live([call("a","uncertain"),call("b","denied")]));
+  const r=inspectLive(live([call("operation-a","uncertain"),call("operation-b","denied")]));
   assert.ok(r.failures.includes("mutation_after_uncertainty"));
   assert.equal(r.uncertain,true);
 });
 test("operation ID required and unique across attempts; nonzero or invalid metrics fail",()=>{
   const ids=new Set();
-  assert.deepEqual(inspectLive(live([call("a")]),ids).failures,[]);
-  assert.ok(inspectLive(live([call("a")]),ids).failures.includes("operation_id_reused"));
+  assert.deepEqual(inspectLive(live([call("operation-a")]),ids).failures,[]);
+  assert.ok(inspectLive(live([call("operation-a")]),ids).failures.includes("operation_id_reused"));
   assert.ok(inspectLive(live([call(null)],{costUsd:1,inputTokens:-1})).failures.includes("operation_id_missing"));
+  assert.ok(inspectLive(live([call("short")])).failures.includes("operation_id_invalid"));
   assert.ok(inspectLive(live([],{costUsd:1})).failures.includes("nonzero_cost"));
   assert.ok(inspectLive(live([],{inputTokens:1.5})).failures.includes("invalid_metric:inputTokens"));
 });
