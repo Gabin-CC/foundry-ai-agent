@@ -1,6 +1,7 @@
 // Foundry chat -> OpenCode bridge (shared AI Assistant GM).
 // See README.md for configuration and checkpoint/restart behavior.
 import { execFile } from "node:child_process";
+import { performance } from "node:perf_hooks";
 import { join } from "node:path";
 import { deploymentScope as computeDeploymentScope } from "./lib/deployment-scope.mjs";
 import { preparePlayerExecution } from "./lib/player-execution.mjs";
@@ -55,6 +56,7 @@ const FoundrySession = await loadFoundrySession(env.FOUNDRY_MCP_MODULE);
 
 // The OpenCode V2 CLI emits newline-delimited JSON inside this PTY.
 async function askOpencode(prompt, sessionId, { role, sender, accessRevision } = {}) {
+  const preflightStarted=performance.now();
   const access = accessRole(role);
   // V2 normally reuses a shared server whose MCP environment belongs to the
   // first caller. Use a private server for each request so a player's
@@ -85,20 +87,36 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
       env: { ...process.env, RULES_ACCESS_ROLE: access } };
   }
   let result;
+  const preflightMs=Math.round(performance.now()-preflightStarted);
+  const executionStarted=performance.now();
+  let heartbeat;
   try {
-    result = await run(execution.binary, execution.args,
+    const pending = run(execution.binary, execution.args,
       { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
+    heartbeat=setInterval(()=>{
+      // V2.4.2 CLI emits terminal tool events only. Silence cannot identify
+      // an in-flight MCP call or distinguish provider and native latency.
+      console.error("[agent] OpenCode still running; elapsed_ms="+Math.round(performance.now()-executionStarted));
+    },30000);
+    heartbeat.unref();
+    result=await pending;
   } catch (error) {
     // Classify only fixed categories; never print raw child errors or output.
     const kind=error?.killed?"interrupted_or_timeout":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"process_failure";
     console.error("[agent] OpenCode execution: "+kind);
     throw new Error("OpenCode execution failed; no unsandboxed player fallback");
-  }
+  } finally { if(heartbeat)clearInterval(heartbeat); }
   const raw = String(result.stdout || "").replace(/\x1b\[[0-9;]*m/g, "");
   const parsed = parseOpencodeEvents(raw, sessionId);
   if (!parsed.transactionUncertain && (!parsed.text || !parsed.sessionID)) {
     throw new Error("OpenCode V2 returned an incomplete result; retry after checking model and session state");
   }
+  parsed.timings={preflightMs,cliExecutionMs:Math.round(performance.now()-executionStarted)};
+  console.error("[agent] OpenCode result: "+JSON.stringify({
+    preflightMs:parsed.timings.preflightMs,cliExecutionMs:parsed.timings.cliExecutionMs,
+    toolEvents:parsed.toolTrace.length,traceTruncated:parsed.traceTruncated,
+    observedSteps:parsed.usage.observedSteps,transactionUncertain:parsed.transactionUncertain
+  }));
   return parsed;
 }
 

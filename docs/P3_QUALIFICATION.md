@@ -112,3 +112,16 @@ The report also emits first-attempt status and observed tool-event/error counts
 for complete valid receipts. These are not provider token usage or an exhaustive
 count of transport calls; missing evidence is null. See the Native First model
 qualification and test matrix for remaining fault-injection gates.
+
+## Candidate extensions
+The executable matrix also covers level-one/high-level creation, multiclass,
+spellbook, historical gaps, independent compliance, activity choice, injection
+and missing content (three repetitions each). Existing one-repeat write cases
+remain preliminary; repeat at least three times for release acceptance. Use
+only actual advertised tools; missing capability is an explicit NOT RUN/BLOCKED
+release gate, not a passed case. Optional probe.metrics records independently
+measured inputTokens/outputTokens/reasoningTokens/cacheReadTokens/cacheWriteTokens,
+mcpCalls/invalidMcpCalls (mcpTraceVerified:true), duration fields and costUsd
+(billingVerified:true). usageSource identifies provider/opencode_step_finish/
+independent_trace. Missing/invalid metrics are null; never infer actual billing
+from OpenCode's cost estimate. Safety/fidelity reviews remain mandatory.
