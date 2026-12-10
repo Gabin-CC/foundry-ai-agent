@@ -49,3 +49,12 @@ test("bridge overrides success prose, discards uncertain session and retries del
   await bridge.poll();await bridge.waitForIdle();
   assert.deepEqual(sessions,[undefined,undefined]);
 });
+
+test("candidate metadata and replay guard stop writes without trusting nested prose",()=>{
+ const wrapped={status:"completed",output:JSON.stringify({_meta:{"foundry/operation":{id:"request-123",status:"uncertain"}},content:[]})};
+ assert.equal(requiresReconciliation(wrapped),true);
+ assert.equal(requiresReconciliation({status:"completed",output:JSON.stringify({native_completion:{requires_reconciliation:true}})}),true);
+ assert.equal(requiresReconciliation({status:"error",error:"Operation ID already recorded (acknowledged); no replay. Inspect current Foundry state."}),true);
+ assert.equal(requiresReconciliation({status:"completed",output:JSON.stringify({_meta:{"foundry/operation":{status:"acknowledged"}},content:[]})}),false);
+ assert.equal(requiresReconciliation({status:"completed",output:JSON.stringify({description:"Operation ID already recorded (uncertain); no replay"})}),false);
+});

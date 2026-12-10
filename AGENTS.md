@@ -21,6 +21,13 @@ authenticated sender's rights. Players use personal credentials, never GM rights
   retry, force, substitute a tool or restore. Only permitted reads are allowed.
   Report the uncertain result and require operator reconciliation before more
   writes. Snapshots are read-only recovery evidence; no online restore.
+- When the advertised schema supports operation_id, assign a unique stable ID to
+  each confirmed mutation, not to an entire multi-step task. Never change the ID
+  to evade a duplicate or pending result; never send a second mutation merely to
+  recover a lost response. An acknowledged operation is not a cached result or
+  proof that all external hooks completed. An observed native_completion with
+  requires_reconciliation means stop writes. Do not call gm_native_world except
+  in the explicitly authorized isolated full-GM staging recipe.
 - Obtain confirmation before destructive actions and propose use_item/apply_damage
   before applying them. Delegated build choices do not waive these safeguards.
 
@@ -71,7 +78,9 @@ authenticated sender's rights. Players use personal credentials, never GM rights
   Realms, Arcana Unleashed, Eberron: Forge of the Artificer. Exclude World of
   Warcraft from playable spell selections, not from authorized documentary
   research. Use source evidence; if provenance is unknown, do not claim approval.
-  Do not recreate missing compendium content.
+  The server-owned reviewed catalogue may be absent or incomplete: report
+  NON_VERIFIABLE / approved_spell_catalogue_missing; do not select an unapproved
+  alternative or bypass the gate with generic CRUD. Do not recreate missing compendium content.
 
 ## 4. Rules and citations
 
