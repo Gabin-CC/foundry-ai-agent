@@ -91,15 +91,14 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision } =
   const executionStarted=performance.now();
   let heartbeat;
   try {
-    const pending = run(execution.binary, execution.args,
-      { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
     heartbeat=setInterval(()=>{
       // V2.4.2 CLI emits terminal tool events only. Silence cannot identify
       // an in-flight MCP call or distinguish provider and native latency.
       console.error("[agent] OpenCode still running; elapsed_ms="+Math.round(performance.now()-executionStarted));
     },30000);
     heartbeat.unref();
-    result=await pending;
+    result = await run(execution.binary, execution.args,
+      { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
   } catch (error) {
     // Classify only fixed categories; never print raw child errors or output.
     const kind=error?.killed?"interrupted_or_timeout":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"process_failure";
