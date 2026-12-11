@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createSessionMutationGuard, operationIdentity, readOnlyCall } from "../lib/session-mutation-guard.mjs";
@@ -100,4 +100,31 @@ test("upstream acknowledgement alone does not clear pending delivery on restart"
  await guard.finishDelivery(false);
  assert.equal(await guard.uncertain(),true);
  assert.equal(calls.length,1);
+});
+
+test("matching operation ID receipt is persisted separately, never exposed in public trace",async t=>{
+ const {guard,opts,calls}=await setup(t);
+ const reply=await guard.call("progress_actor",write);
+ const id=calls[0].args.operation_id;
+ assert.equal(reply._meta["foundry/operation"].id,id);
+ const [dir]=await readdir(opts.root);
+ const receipt=JSON.parse(await readFile(join(opts.root,dir,id+".receipt.json"),"utf8"));
+ assert.deepEqual(receipt,{version:1,id,status:"acknowledged"});
+ assert.equal(await guard.uncertain(),false);
+});
+test("disconnect before forwarding seals even while identity verification awaits",async t=>{
+ let release,entered;
+ const started=new Promise(ok=>entered=ok),wait=new Promise(ok=>release=ok);
+ const {guard,calls,opts}=await setup(t,{verify:async()=>{entered();await wait;return true;}});
+ const action=guard.call("progress_actor",write,{deferDelivery:true});
+ await started;await guard.finishDelivery(false);release();
+ assert.equal((await action)._meta["foundry/operation"].status,"uncertain");
+ assert.equal(calls.length,0);
+ const restarted=await createSessionMutationGuard(opts);
+ assert.equal(await restarted.uncertain(),true);
+});
+test("new tool with advertised operation_id is still not authorized",async t=>{
+ const {guard,calls}=await setup(t,{catalog:new Map([["future",{inputSchema:{properties:{operation_id:{type:"string"}}}}]])});
+ assert.equal((await guard.call("future",{})).isError,true);
+ assert.equal(calls.length,0);
 });

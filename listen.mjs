@@ -110,7 +110,7 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision, gu
     const result=await run(execution.binary, execution.args,
       { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
     parsed=parseOpencodeEvents(String(result.stdout||"").replace(/\x1b\[[0-9;]*m/g,""),sessionId);
-    if(!parsed.transactionUncertain&&(!parsed.text||!parsed.sessionID))failed=true;
+    if(!parsed.transactionUncertain&&(!parsed.text||!parsed.sessionID)){failed=true;childFailure="no_terminal_reply";}
   }catch(error){
     failed=true;
     childFailure=error?.killed?"child_killed":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"child_error";
