@@ -42,3 +42,9 @@ test("unknown/retired names cannot obtain read privilege, dry runs require expli
  for(const name of ["roll","check","gm_pause","gm_tile","upload_file","add_from_compendium"])assert.equal(readOnlyCall(name,{}),false);
  assert.equal(readOnlyCall("give_loot",{compendium_items:[{}],currency:{},apply:false}),false);
 });
+
+test("native unqualified lifecycle and mixed no-start plus transport evidence remain uncertain",()=>{
+ assert.equal(requiresReconciliation(result("Foundry error: Native lifecycle unqualified; receipt retained; reconcile before retrying. Observed: synthetic")),true);
+ assert.equal(requiresReconciliation(result({isError:true,content:[{type:"text",text:"MCP transaction not started: timeout"},{type:"text",text:"Request timed out"}]})),true);
+ assert.equal(classifyToolResult(result("Online restoration prohibited; use offline operator reconciliation")).reportedError,true);
+});

@@ -54,7 +54,7 @@ function fullEvidence(){
       messages:[{_id:requestId,author:cfg.identities[role],whisper:["ai"],timestamp:start},
         {_id:"reply"+i,author:"ai",whisper:[cfg.identities[role]],timestamp:start+1,
           flags:{"foundry-ai-agent":{requestId,receipt:{status,toolTrace:trace}}}}],
-      live:{...live(calls,metrics),cacheState:"cold",diagnosticStage:"none",diagnosticReview:review,worldId:cfg.liveQualification.worldId,noReplayReview:review,
+      live:{...live(calls,{...metrics}),cacheState:"cold",diagnosticStage:"none",diagnosticReview:review,worldId:cfg.liveQualification.worldId,noReplayReview:review,
         sessionDiscardReview:review,reconciliationReview:review}};
   };
   const probes=P3_CASES.flatMap(d=>Array(d.repeat).fill(d)).map((d,i)=>{
