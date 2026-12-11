@@ -12,7 +12,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprot
 import { openSessionGateway } from "../lib/session-gateway.mjs";
 const auth=Buffer.from("synthetic:secret").toString("base64");
 const identity={world:"fixture-world",sender:"fixture-player",principal:"fixture-player",role:"player",conversation:"fixture-conversation",request:"fixture-request"};
-const tools=["world_info","progress_actor","actor_sheet","send_chat"].map(name=>({name,inputSchema:{type:"object",properties:{operation_id:{type:"string"},apply:{type:"boolean"},actor:{type:"string"},level:{type:"number"}}}}));
+const tools=["world_info","progress_actor","actor_sheet","send_chat","future_tool"].map(name=>({name,inputSchema:{type:"object",properties:{operation_id:{type:"string"},apply:{type:"boolean"},actor:{type:"string"},level:{type:"number"}}}}));
 async function fakeUpstream(t){
  const calls=[];let lose=false;
  const http=createServer(async(req,res)=>{
@@ -44,7 +44,9 @@ test("actual MCP HTTP exchange uses identity-bound gateway, rejects duplicate an
  const unauth=await fetch(gateway.url,{method:"POST"});assert.equal(unauth.status,401);
  const client=new Client({name:"synthetic-opencode",version:"1"});
  await client.connect(new StreamableHTTPClientTransport(new URL(gateway.url),{requestInit:{headers:{Authorization:"Basic "+gateway.token}}}));t.after(()=>client.close());
- const list=await client.listTools();assert.equal(list.tools.some(tool=>tool.name==="send_chat"),false);
+ const list=await client.listTools();assert.equal(list.tools.some(tool=>tool.name==="send_chat"||tool.name==="future_tool"),false);
+ assert.equal((await client.callTool({name:"future_tool",arguments:{}})).isError,true);
+ assert.equal(upstream.calls.some(call=>call.name==="future_tool"),false);
  const args={actor:"fixture",apply:true,level:2};
  assert.equal((await client.callTool({name:"progress_actor",arguments:args})).isError,undefined);
  const mutations=()=>upstream.calls.filter(call=>call.name==="progress_actor");
@@ -68,4 +70,20 @@ test("lost upstream HTTP reply seals the session and no second mutation reaches 
  const second=await client.callTool({name:"progress_actor",arguments:{actor:"fixture",apply:true,level:3}});
  assert.equal(second.isError,true);
  assert.equal(upstream.calls.filter(call=>call.name==="progress_actor").length,1);
+});
+
+test("discovery mode refuses all tool executions even if advertised",async t=>{
+ const upstream=await fakeUpstream(t);
+ const root=await mkdtemp(join(tmpdir(),"gateway-discovery-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const gateway=await openSessionGateway({url:upstream.url,auth,identity,root,verifySender:async()=>true,discoveryOnly:true});t.after(()=>gateway.close());
+ const client=new Client({name:"discovery",version:"1"});
+ await client.connect(new StreamableHTTPClientTransport(new URL(gateway.url),{requestInit:{headers:{Authorization:"Basic "+gateway.token}}}));t.after(()=>client.close());
+ await client.listTools();
+ for(const name of ["actor_sheet","progress_actor","world_info"]){
+  const result=await client.callTool({name,arguments:{}});assert.equal(result.isError,true);
+ }
+ assert.equal(gateway.diagnostics().attempts,3);
+ assert.equal(gateway.diagnostics().forwarded,0);
+ assert.equal(gateway.diagnostics().listRequests,1);
+ assert.equal(upstream.calls.every(call=>call.name==="world_info"),true);
 });

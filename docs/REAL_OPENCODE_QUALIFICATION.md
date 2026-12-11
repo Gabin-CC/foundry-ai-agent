@@ -1,5 +1,7 @@
 # Real OpenCode V2 qualification — isolated, zero-cost, operator-run
 
+**For agent #59 and later:** follow [FINAL_AGENT_QUALIFICATION.md](FINAL_AGENT_QUALIFICATION.md) first. It supersedes the older discovery, fault-receipt, mandatory metric and operation-boundary requirements below. Section 4 describes historical #56 limitations, not the current gateway implementation.
+
 This is a supplement to P3, not a second model driver. No provider, production
 Foundry, sandbox change or automatic restore was used to prepare it. The
 offline evaluator imports the existing P3 grader. A pass requires both P3 and

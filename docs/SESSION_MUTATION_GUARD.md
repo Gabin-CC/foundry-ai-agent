@@ -1,5 +1,7 @@
 # Session mutation guard — qualification handover
 
+**Child #59:** see [FINAL_AGENT_QUALIFICATION.md](FINAL_AGENT_QUALIFICATION.md) for updated #191 catalogue, persisted observations, exact OpenCode discovery and current operator gates. Historical #58 context below remains useful.
+
 Stacked on #57 d6ee104e05a84a4d20b3967a94b2ea7cd90fa7b7 and #56 c4f9440f081e2c0b673613a6c9961fe70bb30381. Read-only examination of MCP #185 7c0c5150d21767b5f3000f427772677488de9bb9; no production deployment or real provider call.
 
 ## Exact OpenCode version and decision

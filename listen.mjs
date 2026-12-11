@@ -104,20 +104,23 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision, gu
   // Never send the upstream endpoint or personal credential to OpenCode.
   execution.env={...execution.env,FOUNDRY_MCP_URL:gateway.url,FOUNDRY_MCP_AUTH_B64:gateway.token};
   for(const key of ["AI_PASSWORD","ADMIN_PASSWORD","FOUNDRY_PLAYER_AUTH_FILE","FOUNDRY_MCP_MODULE"])delete execution.env[key];
-  let parsed, failed=false;
+  let parsed, failed=false, childFailure="none";
+  const childStart=Date.now();
   try {
     const result=await run(execution.binary, execution.args,
       { cwd: AGENT_DIR, env: execution.env, maxBuffer: 16 * 1024 * 1024, timeout: OPENCODE_TIMEOUT_MS });
     parsed=parseOpencodeEvents(String(result.stdout||"").replace(/\x1b\[[0-9;]*m/g,""),sessionId);
-    if(!parsed.transactionUncertain&&(!parsed.text||!parsed.sessionID))failed=true;
+    if(!parsed.transactionUncertain&&(!parsed.text||!parsed.sessionID)){failed=true;childFailure="no_terminal_reply";}
   }catch(error){
     failed=true;
+    childFailure=error?.killed?"child_killed":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"child_error";
     try{parsed=parseOpencodeEvents(String(error?.stdout||"").replace(/\x1b\[[0-9;]*m/g,""),sessionId);}catch{}
     console.error("[agent] OpenCode execution interrupted");
   }finally{
     try{
       if(parsed?.transactionUncertain||(failed&&gateway.hasForwarded()))await gateway.seal();
       await gateway.close();
+      console.error("[agent] gateway summary "+JSON.stringify({...gateway.diagnostics(),childMs:Date.now()-childStart,childFailure,childFailed:failed}));
       if(await gateway.uncertain())return {transactionUncertain:true,text:"",ruleCalls:[],toolTrace:parsed?.toolTrace||[],traceTruncated:parsed?.traceTruncated===true};
     }catch{
       await gateway.close().catch(()=>{});
