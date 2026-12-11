@@ -128,3 +128,22 @@ test("new tool with advertised operation_id is still not authorized",async t=>{
  assert.equal((await guard.call("future",{})).isError,true);
  assert.equal(calls.length,0);
 });
+
+test("missing and mismatched receipts persist sanitized observations under generated operation ID",async t=>{
+ for(const [response,status] of [[{content:[]},"missing"],[{content:[],_meta:{"foundry/operation":{id:"not-our-receipt",status:"acknowledged"}}},"mismatch"]]){
+  const {guard,opts}=await setup(t,{forward:async()=>response});
+  const result=await guard.call("progress_actor",write);
+  const id=result._meta["foundry/operation"].id;
+  const [dir]=await readdir(opts.root);
+  const receipt=await readFile(join(opts.root,dir,id+".receipt.json"),"utf8");
+  assert.deepEqual(JSON.parse(receipt),{version:1,id,status});
+  assert.equal(receipt.includes("not-our-receipt"),false);
+  assert.equal(await guard.uncertain(),true);
+ }
+});
+test("online snapshot restoration is denied before dispatch",async t=>{
+ const {guard,calls}=await setup(t,{catalog:new Map([["snapshots",{inputSchema:{properties:{operation_id:{type:"string"}}}}]])});
+ assert.equal((await guard.call("snapshots",{action:"restore"})).isError,true);
+ assert.equal(await guard.uncertain(),false);
+ assert.equal(calls.length,0);
+});
