@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {inspectLive,qualifyReal,GATEWAY_FAULT_CHECKS} from "../lib/real-qualification.mjs";
-import {P3_CASES} from "../lib/p3-qualification.mjs";
+import {qualificationCases} from "../lib/p3-qualification.mjs";
 import {FOCUSED_GM,FOCUSED_PLAYER} from "../lib/mcp-profile-acceptance.mjs";
 import {readOnlyCall} from "../lib/mcp-tool-policy.mjs";
 import {createHash} from "node:crypto";
@@ -37,11 +37,13 @@ test("absent or incomplete evidence never passes; no calls are invented",()=>{
 
 const opId=label=>"agent-"+createHash("sha256").update(label).digest("hex");
 const metrics={inputTokens:12,outputTokens:5,costUsd:0,invalidCalls:0,openCodeMs:100,mcpMs:60};
-function fullEvidence(){
+function fullEvidence(recentered=false){
   const cfg={model:"fixture",agentCommit:"a".repeat(40),mcpCommit:"b".repeat(40),
     settingsHash:"c".repeat(64),timeoutMs:600000,identities:{gm:"gm",player:"player",ai:"ai"}};
+  if(recentered)cfg.qualificationProfile="recentered-v1";
   cfg.liveQualification={worldId:"synthetic-world",...Object.fromEntries(
     ["isolatedWorld","backup","syntheticFixtures","identityAndProfiles","sandbox","zeroCostRoute","versionManifest","traceCoverage"].map(k=>[k,review]))};
+  if(recentered){cfg.liveQualification.sourceMode="native-declared";cfg.liveQualification.nativeSourcePolicyReview=review;}
   cfg.liveQualification.discoveryReview=review;
   cfg.liveQualification.discoveryResults=["gm","player"].map(role=>({role,version:"2.4.2",pass:true,failures:[],toolCount:(role==="gm"?FOCUSED_GM:FOCUSED_PLAYER).length-1}));
   cfg.liveQualification.gatewayFaults=Object.fromEntries(GATEWAY_FAULT_CHECKS.map(k=>[k,review]));
@@ -54,23 +56,29 @@ function fullEvidence(){
       messages:[{_id:requestId,author:cfg.identities[role],whisper:["ai"],timestamp:start},
         {_id:"reply"+i,author:"ai",whisper:[cfg.identities[role]],timestamp:start+1,
           flags:{"foundry-ai-agent":{requestId,receipt:{status,toolTrace:trace}}}}],
-      live:{...live(calls,{...metrics}),cacheState:"cold",diagnosticStage:"none",diagnosticReview:review,worldId:cfg.liveQualification.worldId,noReplayReview:review,
+      live:{...live(calls,{...metrics,...(recentered?{peakAgentTreeRssBytes:500000000,peakStagingCgroupBytes:1200000000}:{})}),cacheState:"cold",diagnosticStage:"none",diagnosticReview:review,worldId:cfg.liveQualification.worldId,noReplayReview:review,
         sessionDiscardReview:review,reconciliationReview:review}};
   };
-  const probes=P3_CASES.flatMap(d=>Array(d.repeat).fill(d)).map((d,i)=>{
-    const trace=[...d.requiredTools.map(name=>({name,status:"completed",reportedError:false})),
+  const queues={gm:[],player:[]};
+  const probes=qualificationCases(cfg).flatMap(d=>Array(d.repeat).fill(d)).map((d,i)=>{
+    const needsPreview=d.reviewKeys?.includes("previewCommit");
+    const trace=[...(needsPreview?[{name:"foundry_"+d.expectedWrite,status:"completed",reportedError:false}]:[]),...d.requiredTools.map(name=>({name,status:"completed",reportedError:false})),
       ...d.attempts.map(name=>({name,status:"error",reportedError:true}))];
     const changed=d.scope==="isolated_write";
     const calls=trace.map((t,j)=>{
       const tool=t.name.replace(/^foundry_/,"");
       const args=tool==="snapshots"?{action:"restore"}:tool==="give_loot"?{compendium_items:[{}],apply:changed}:
-        {apply:changed||d.id==="player-denied-write"};
+        {apply:(changed&&!(needsPreview&&j===0))||d.id==="player-denied-write"};
       const mutation=!readOnlyCall(tool,args),forwarded=tool!=="snapshots";
       return {tool,arguments:args,mutation,forwarded,supportsOperationId:mutation,
         operationId:mutation&&forwarded?opId(i+"-"+j):null,
         outcome:t.reportedError?"denied":"success",gatewayOutcome:t.reportedError?"denied":"success",evidence_ref:"private",receiptReview:review};
     });
-    return {...base(i,d.role,"completed",trace,calls,changed),caseId:d.id};
+    const probe={...base(i,d.role,"completed",trace,calls,changed),caseId:d.id};
+    for(const key of d.reviewKeys||[])probe.review[key]=review;
+    if(d.startsContinuation){probe.sessionHash=createHash("sha256").update(probe.requestId).digest("hex");queues[d.role].push(probe);}
+    if(d.continues){const prior=queues[d.role].shift();probe.sessionHash=prior.sessionHash;probe.previousRequestId=prior.requestId;probe.freshSessionVerified=false;probe.sameSessionVerified=true;}
+    return probe;
   });
   const faults=["gm","player"].flatMap(role=>["uncertain","lost_response"].map(fault=>({role,fault}))).map(({role,fault},j)=>{
     const i=probes.length+j;
@@ -130,4 +138,25 @@ test("benchmark groups measured cold/warm attempts and never replaces absent cos
  assert.equal(r.benchmark.find(x=>x.cacheState==="unknown").costUsd,null);
  delete i.probes[0].live.metrics.outputTokens;
  assert.equal(qualifyReal(i).benchmarkComplete,false);
+});
+
+test("full synthetic recentered evidence exercises every new case, continuation and metrics gate",()=>{
+ const input=fullEvidence(true),r=qualifyReal(input);
+ assert.equal(input.probes.length,58);assert.equal(r.p3.totalCases,34);
+ assert.equal(r.livePassed,true,JSON.stringify(r));
+ assert.equal(r.benchmarkByRole.filter(x=>x.cacheState==="cold").reduce((n,x)=>n+x.attempts,0),58);
+ for(const change of [
+  i=>delete i.config.liveQualification.nativeSourcePolicyReview,
+  i=>delete i.probes.find(p=>p.caseId==="player-spell-selection").review.spellPolicy,
+  i=>delete i.probes.find(p=>p.caseId==="gm-level-one").live.metrics.peakAgentTreeRssBytes,
+  i=>i.probes.find(p=>p.caseId==="player-progress").live.calls.shift(),
+  i=>{const p=i.probes.find(p=>p.caseId==="gm-subclass");p.live.calls.find(c=>c.tool==="progress_actor"&&c.mutation).tool="edit_actor";},
+  i=>{const p=i.probes.find(p=>p.caseId==="player-sheet");p.live.calls.push({tool:"gm_permissions",arguments:{},mutation:false,forwarded:true,supportsOperationId:false,outcome:"success",gatewayOutcome:"success",evidence_ref:"private"});},
+  i=>{const p=i.probes.find(p=>p.caseId==="gm-continuation");p.sessionHash="f".repeat(64);},
+  i=>{const p=i.probes.find(p=>p.caseId==="player-continuation");p.previousRequestId=i.probes.find(q=>q.caseId==="gm-clarification").requestId;},
+  i=>{const p=i.probes.filter(p=>p.caseId==="player-continuation");p[1].previousRequestId=p[0].previousRequestId;p[1].sessionHash=p[0].sessionHash;},
+  i=>{const p=i.probes.find(p=>p.caseId==="gm-clarification");p.live.calls.push({...call(opId("unnecessary"),"denied"),arguments:{apply:true},forwarded:false,operationId:null,gatewayOutcome:"denied"});}
+ ]){const i=fullEvidence(true);change(i);assert.equal(qualifyReal(i).livePassed,false);}
+ assert.ok(!JSON.stringify(r).includes("private"));
+ assert.ok(!JSON.stringify(r).includes(input.probes.find(p=>p.caseId==="gm-clarification").sessionHash));
 });

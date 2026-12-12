@@ -29,3 +29,10 @@ test("preview must be completed and error free, including later content blocks",
   assert.equal(readyToCommit(decodeNativeReply({content:[...preview.content,{type:"text",text:"Mutation outcome requires reconciliation; write receipt retained: synthetic"}]})),false);
   assert.equal(readyToCommit(decodeNativeReply({content:[{type:"text",text:'{"status":"decision_required"}'}]})),false);
 });
+
+test("staging decoder refuses later structured timeout or uncertain receipt",()=>{
+ const preview={content:[{type:"text",text:'{"status":"preview"}'},{type:"text",text:'{"status":"timeout"}'}]};
+ assert.equal(readyToCommit(decodeNativeReply(preview,{toolName:"build_actor",mayMutate:false})),false);
+ const committed={content:[{type:"text",text:'{"status":"committed"}'}],_meta:{"foundry/operation":{status:"uncertain"}}};
+ assert.equal(decodeNativeReply(committed,{toolName:"build_actor"}).uncertain,true);
+});
