@@ -22,7 +22,7 @@ test("committed advancement plus spellbook decision is a follow-up, not a failed
  const value={status:"committed",spellbook:{status:"decision_required",step:{key:"synthetic"}}};
  const wrapped=done({content:[{type:"text",text:JSON.stringify(value)}]});
  const result=classifyToolResult(wrapped,{toolName:"progress_actor"});
- assert.equal(result.kind,"decision_required");assert.equal(result.reportedError,false);assert.equal(result.requiresReconciliation,false);
+ assert.equal(result.kind,"committed_decision_required");assert.equal(result.reportedError,false);assert.equal(result.requiresReconciliation,false);
  assert.equal(classifyToolResult(wrapped,{toolName:"get_document"}).kind,"completed");
  const event={type:"tool_use",part:{type:"tool",tool:"foundry_progress_actor",state:{...wrapped,input:{apply:true}}}};
  assert.equal(parseOpencodeEvents(JSON.stringify(event)).transactionUncertain,false);
@@ -35,7 +35,7 @@ test("post-commit explicit timeout and structured protocol error are not a succe
  assert.equal(classifyToolResult(done({isError:true,error:{message:"Transport closed"}}),{mayMutate:false}).requiresReconciliation,false);
 });
 test("declared source metadata is not a denial or a certification claim",()=>{
- assert.equal(classifyToolResult(done({status:"preview",native_source_declared:{certified:false,runtimeAdmission:false}})).kind,"completed");
+ assert.equal(classifyToolResult(done({status:"preview",native_source_declared:{certified:false,runtimeAdmission:false}})).kind,"preview");
  assert.equal(classifyToolResult(done({status:"error",erreur:"approved_spell_catalogue_missing"})).reportedError,true);
 });
 test("discovery cannot pass an overbroad upstream profile even after filtering",()=>{
@@ -52,4 +52,25 @@ test("recentered qualification adds both roles without changing old P3 evidence"
  assert.equal(report.livePassed,false);assert.equal(report.p3.totalCases,RECENTERED_CASES.length);
  assert.equal(inspectLive({}).metrics.peakAgentTreeRssBytes,null);
  assert.ok(inspectLive({metrics:{peakAgentTreeRssBytes:-1}}).failures.includes("invalid_metric:peakAgentTreeRssBytes"));
+});
+
+test("F1: native enums and no-start/partial receipts stay distinct",()=>{
+ for(const [status,kind,error] of [["preview","preview",false],["committed","committed",false],["decision_required","decision_required",false],["invalid_decision","invalid_decision",true],["incomplete","native_incomplete",true],["no_advancement","no_advancement",true],["no_change","no_change",false],["not_started","not_started",true]]){
+  const r=classifyToolResult(done({status}),{toolName:"build_actor",mayMutate:false});
+  assert.equal(r.kind,kind,status);assert.equal(r.reportedError,error,status);assert.equal(r.requiresReconciliation,false,status);
+ }
+ for(const toolName of ["progress_actor","build_actor","complete_actor"]){
+  const status=done({status:"timeout"});
+  assert.equal(classifyToolResult(status,{toolName,mayMutate:false}).kind,"timeout");
+  assert.equal(classifyToolResult(status,{toolName,mayMutate:false}).requiresReconciliation,false);
+  assert.equal(classifyToolResult(status,{toolName}).requiresReconciliation,true);
+ }
+ assert.equal(classifyToolResult(done({status:"timeout"}),{toolName:"get_document"}).kind,"completed");
+ assert.equal(classifyToolResult(done({status:"partial"}),{toolName:"build_actor"}).requiresReconciliation,true);
+ assert.equal(classifyToolResult(done({status:"committed",applied:[{error:"synthetic"}]}),{toolName:"progress_actor"}).requiresReconciliation,true);
+ assert.equal(classifyToolResult(done({isError:true,content:[{type:"text",text:"Foundry error: [native_mutation_uncertain] observed write"}]})).requiresReconciliation,true);
+ for(const status of ["invalid_decision","incomplete"]){
+  const r=classifyToolResult(done({status:"committed",spellbook:{status,errors:["synthetic"]}}),{toolName:"progress_actor"});
+  assert.equal(r.kind,"committed_"+status);assert.equal(r.reportedError,false);assert.equal(r.requiresReconciliation,false);
+ }
 });

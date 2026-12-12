@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { FOCUSED_GM, FOCUSED_PLAYER, compareToolSurface } from "../lib/mcp-profile-acceptance.mjs";
+import { readOnlyCall } from "../lib/mcp-tool-policy.mjs";
 import { nativeE2eConfig, verifiedNativeIdentity, decodeNativeReply, readyToCommit } from "../lib/native-e2e-safety.mjs";
 
 const env = process.env;
@@ -27,7 +28,7 @@ async function connect(config, audience) {
   if(c.getServerVersion()?.version!==config.version)throw Error("version mismatch");
   const call=async(name,args={})=>{
     stage=audience+" "+name;
-    const r=decodeNativeReply(await c.callTool({name,arguments:args},undefined,{timeout:240000}));
+    const r=decodeNativeReply(await c.callTool({name,arguments:args},undefined,{timeout:240000}),{toolName:name,mayMutate:!readOnlyCall(name,args)});
     if(r.uncertain)throw Error("uncertain mutation");
     return r;
   };

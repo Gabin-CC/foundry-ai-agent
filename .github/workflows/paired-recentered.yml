@@ -1,0 +1,36 @@
+name: Recentered paired contract
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 26]
+        locale: [fr, en]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: agent
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Gabin-CC/foundry-vtt-mcp-server
+          ref: 5b1f62a5380e5a15fac0997d5b56320d59190025
+          path: mcp
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
+        working-directory: mcp
+      - run: ln -s ../mcp/node_modules agent/node_modules
+      - name: Run pinned MCP paired test against exact PR head
+        run: node agent/scripts/run-paired-recentered.mjs agent mcp
+        env:
+          MCP_LOCALE: ${{ matrix.locale }}
+          EXPECTED_AGENT_SHA: ${{ github.event.pull_request.head.sha }}
