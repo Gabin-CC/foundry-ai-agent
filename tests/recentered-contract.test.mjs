@@ -47,7 +47,7 @@ test("recentered qualification adds both roles without changing old P3 evidence"
  assert.equal(qualificationCases({}),P3_CASES);
  assert.equal(qualificationCases({qualificationProfile:"recentered-v1"}),RECENTERED_CASES);
  assert.throws(()=>qualificationCases({qualificationProfile:"unknown"}));
- for(const role of ["gm","player"])for(const suffix of ["level-one","clarification","progress","subclass","spell-selection","inventory-edit","ability","combat-action"])assert.ok(RECENTERED_CASES.some(x=>x.id===role+"-"+suffix));
+ for(const role of ["gm","player"])for(const suffix of ["level-one","clarification","continuation","progress","subclass","spell-selection","inventory-edit","ability","combat-action"])assert.ok(RECENTERED_CASES.some(x=>x.id===role+"-"+suffix));
  const report=qualifyReal({config:{qualificationProfile:"recentered-v1",model:"synthetic",agentCommit:"a".repeat(40),mcpCommit:"b".repeat(40),settingsHash:"c".repeat(64),timeoutMs:600000,identities:{gm:"gm",player:"player",ai:"ai"}},probes:[]});
  assert.equal(report.livePassed,false);assert.equal(report.p3.totalCases,RECENTERED_CASES.length);
  assert.equal(inspectLive({}).metrics.peakAgentTreeRssBytes,null);
