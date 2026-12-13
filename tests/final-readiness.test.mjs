@@ -36,3 +36,77 @@ test("starting equipment uses explicit mode and exact offered IDs",()=>{
  assert.throws(()=>nextFixtureChoice(ask,first,{key:"equipment:class",field:"group",value:"other"}));
  assert.deepEqual(nextFixtureChoice(ask,first,{key:"equipment:class",field:"group",value:"option"}),{"equipment:class":{mode:"equipment",selections:{group:"option"}}});
 });
+
+import {mkdtemp,rm,readdir,readFile} from "node:fs/promises";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {createSessionMutationGuard} from "../lib/session-mutation-guard.mjs";
+import {classifyToolResult} from "../lib/transaction-outcome.mjs";
+import {qualificationCases,G6_CASES,RECENTERED_CASES} from "../lib/p3-qualification.mjs";
+import {inspectLive,qualifyReal} from "../lib/real-qualification.mjs";
+const identity={world:"world",sender:"player",principal:"player",role:"player",conversation:"conversation",request:"request"};
+const catalog=new Map(["actor_sheet","progress_actor"].map(name=>[name,{inputSchema:{properties:{operation_id:{type:"string"}}}}]));
+async function guardSetup(t,forward){
+ const root=await mkdtemp(join(tmpdir(),"f-readiness-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const opts={root,identity,catalog,verify:async()=>true,forward,correlateReadReceipts:true};
+ return {root,opts,guard:await createSessionMutationGuard(opts)};
+}
+test("gateway read ID is trusted, exact boot receipt observed durably; ordinary write remains possible",async t=>{
+ let actual;
+ const {root,guard}=await guardSetup(t,async(name,args)=>{
+  if(name==="actor_sheet"){actual=args.operation_id;return envelope({id:actual,status:"acknowledged",scope:"native_boot"},{});}
+  return envelope({id:args.operation_id,status:"acknowledged"},{status:"committed"});
+ });
+ await guard.call("actor_sheet",{actor:"a",operation_id:"untrusted-model"});
+ assert.match(actual,/^read-/);assert.notEqual(actual,"untrusted-model");assert.equal(await guard.uncertain(),false);
+ const [dir]=await readdir(root);
+ const obs=JSON.parse(await readFile(join(root,dir,actual+".receipt.json"),"utf8"));
+ assert.deepEqual(obs,{version:1,id:actual,status:"acknowledged",scope:"native_boot"});
+ assert.equal((await guard.call("progress_actor",{actor:"a",apply:true})).isError,undefined);
+});
+test("lost cold read seals restart; pending intent exists before dispatch",async t=>{
+ let entered,release;const sent=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ const {root,opts,guard}=await guardSetup(t,async()=>{entered();await wait;throw Error("lost");});
+ const run=guard.call("actor_sheet",{actor:"a"});await sent;
+ const [dir]=await readdir(root);
+ assert.equal((await readdir(join(root,dir))).some(x=>x.endsWith(".pending.json")),true);
+ const restarted=await createSessionMutationGuard(opts);
+ assert.equal(await restarted.uncertain(),true);
+ release();assert.equal((await run)._meta[key].status,"uncertain");
+ assert.equal((await restarted.call("progress_actor",{actor:"a",apply:true})).isError,true);
+});
+test("metadata preview refusal blocks same tool without forwarding write; new executable preview clears refusal",async t=>{
+ let allow=false,mutations=0;
+ const {guard}=await guardSetup(t,async(name,args)=>{
+  if(args.apply===false)return envelope(undefined,{status:"preview",...(allow?{}:{pret:false})});
+  mutations++;return envelope({id:args.operation_id,status:"acknowledged"},{status:"committed"});
+ });
+ await guard.call("progress_actor",{actor:"a",apply:false});
+ assert.equal((await guard.call("progress_actor",{actor:"a",apply:true})).isError,true);assert.equal(mutations,0);
+ allow=true;await guard.call("progress_actor",{actor:"a",apply:false});
+ assert.equal((await guard.call("progress_actor",{actor:"a",apply:true})).isError,undefined);assert.equal(mutations,1);
+});
+test("business receipt with boot scope keeps fence",async t=>{
+ const {guard,opts}=await guardSetup(t,async(name,args)=>envelope({id:args.operation_id,status:"acknowledged",scope:"native_boot"},{status:"committed"}));
+ assert.equal((await guard.call("progress_actor",{actor:"a",apply:true}))._meta[key].status,"uncertain");
+ assert.equal(await (await createSessionMutationGuard(opts)).uncertain(),true);
+});
+test("metadata preview classified separately and boot diagnostic stays uncertain",()=>{
+ assert.equal(classifyToolResult({status:"completed",output:{status:"preview",pret:false}},{toolName:"give_loot",mayMutate:false}).kind,"metadata_preview");
+ assert.equal(classifyToolResult({status:"completed",output:"[native_boot_effects_uncertain] lost"},{toolName:"actor_sheet",mayMutate:false}).requiresReconciliation,true);
+});
+test("G6 profile adds explicit cases, never passes absent evidence",()=>{
+ assert.equal(qualificationCases({qualificationProfile:"recentered-v2"}),G6_CASES);
+ assert.equal(G6_CASES.length,RECENTERED_CASES.length+20);
+ const report=qualifyReal({config:{qualificationProfile:"recentered-v2",model:"synthetic",agentCommit:"a".repeat(40),mcpCommit:"b".repeat(40),settingsHash:"c".repeat(64),timeoutMs:600000,identities:{gm:"gm",player:"player",ai:"ai"}},probes:[]});
+ assert.equal(report.livePassed,false);assert.equal(report.g6Cases.length,G6_CASES.length);assert.ok(report.g6Cases.every(x=>x.status==="NOT RUN"));
+});
+test("G6 trace rejects missing/mismatched read receipts and never credits boot as mutation",()=>{
+ const review={outcome:"pass",reviewer:"synthetic",evidence_ref:"synthetic"};
+ const id="read-12345678-1234-1234-1234-123456789abc";
+ const call={tool:"actor_sheet",mutation:false,supportsOperationId:true,forwarded:true,arguments:{actor:"a"},outcome:"success",gatewayOutcome:"success",evidence_ref:"synthetic",operationId:id,receipt:{id,status:"acknowledged",scope:"native_boot"},receiptReview:review};
+ const live={traceReview:review,traceComplete:true,metrics:{costUsd:0},metricsReview:review,calls:[call]};
+ assert.deepEqual(inspectLive(live,new Set(),{strict:true,contractV2:true}).failures,[]);
+ assert.ok(inspectLive({...live,calls:[{...call,receipt:{...call.receipt,id:"wrong"}}]},new Set(),{strict:true,contractV2:true}).failures.includes("read_receipt_mismatch"));
+ assert.ok(inspectLive({...live,calls:[{...call,tool:"progress_actor",mutation:true,arguments:{apply:true},operationId:"agent-"+"a".repeat(64)}]},new Set(),{strict:true,contractV2:true}).failures.includes("business_receipt_mismatch"));
+});
