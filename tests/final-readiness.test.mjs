@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {nextFixtureChoice,startFixtureEquipment} from "../lib/native-e2e-decisions.mjs";
+import {nextFixtureChoice,startFixtureEquipment,fixtureInput} from "../lib/native-e2e-decisions.mjs";
 import {readReceiptValid,businessReceiptValid} from "../lib/native-receipt.mjs";
 import {decodeNativeReply,readyToCommit} from "../lib/native-e2e-safety.mjs";
 const id="read-12345678",key="foundry/operation";
@@ -83,7 +83,9 @@ test("metadata preview refusal blocks same tool without forwarding write; new ex
  });
  await guard.call("progress_actor",{actor:"a",apply:false});
  assert.equal((await guard.call("progress_actor",{actor:"a",apply:true})).isError,true);assert.equal(mutations,0);
- allow=true;await guard.call("progress_actor",{actor:"a",apply:false});
+ allow=true;await guard.call("progress_actor",{actor:"b",apply:false});
+ assert.equal((await guard.call("progress_actor",{actor:"a",apply:true})).isError,true);assert.equal(mutations,0);
+ await guard.call("progress_actor",{actor:"a",apply:false});
  assert.equal((await guard.call("progress_actor",{actor:"a",apply:true})).isError,undefined);assert.equal(mutations,1);
 });
 test("business receipt with boot scope keeps fence",async t=>{
@@ -109,4 +111,22 @@ test("G6 trace rejects missing/mismatched read receipts and never credits boot a
  assert.deepEqual(inspectLive(live,new Set(),{strict:true,contractV2:true}).failures,[]);
  assert.ok(inspectLive({...live,calls:[{...call,receipt:{...call.receipt,id:"wrong"}}]},new Set(),{strict:true,contractV2:true}).failures.includes("read_receipt_mismatch"));
  assert.ok(inspectLive({...live,calls:[{...call,tool:"progress_actor",mutation:true,arguments:{apply:true},operationId:"agent-"+"a".repeat(64)}]},new Set(),{strict:true,contractV2:true}).failures.includes("business_receipt_mismatch"));
+});
+
+test("later metadata-only preview blocks an earlier executable text block",()=>{
+ const raw=envelope(undefined,{status:"preview"});
+ raw.content.push({type:"text",text:JSON.stringify({status:"preview",apply_possible:false})});
+ assert.equal(readyToCommit(decodeNativeReply(raw,{toolName:"progress_actor",mayMutate:false,operationId:id})),false);
+});
+test("not_started cannot be a successful business receipt",()=>{
+ const raw=envelope({id,status:"not_started"},{status:"committed"});
+ assert.equal(businessReceiptValid(raw,id,{successful:true}),false);
+ assert.equal(decodeNativeReply(raw,{toolName:"progress_actor",operationId:id}).uncertain,true);
+});
+test("exact private fixture source UUIDs and pre-origin scores only",()=>{
+ const uuid="Compendium.fixture.content.Item.0123456789abcdef";
+ const input={sources:{class_source:uuid,species_source:uuid,background_source:uuid},abilities:{str:15,dex:13,con:14,int:10,wis:12,cha:8},answers:[{key:"synthetic",value:{size:"med"}}],loot_uuid:uuid};
+ assert.deepEqual(fixtureInput(input),input);
+ assert.throws(()=>fixtureInput({...input,sources:{...input.sources,class_source:"Fighter"}}));
+ assert.throws(()=>fixtureInput({...input,abilities:{...input.abilities,str:20}}));
 });

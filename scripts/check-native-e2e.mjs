@@ -5,7 +5,7 @@
 import { execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { nextFixtureChoice, startFixtureEquipment, decisionFingerprint } from "../lib/native-e2e-decisions.mjs";
+import { nextFixtureChoice, startFixtureEquipment, decisionFingerprint, fixtureInput } from "../lib/native-e2e-decisions.mjs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { FOCUSED_GM, FOCUSED_PLAYER, compareToolSurface } from "../lib/mcp-profile-acceptance.mjs";
@@ -60,9 +60,12 @@ async function connect(config, audience) {
 
 async function main(){
   const cfg=nativeE2eConfig(env);
-  if(!env.E2E_CHOICES_FILE)throw Error("Missing private operator E2E_CHOICES_FILE");
-  const answers=JSON.parse(await readFile(env.E2E_CHOICES_FILE,"utf8"));
-  if(!Array.isArray(answers)||!answers.length||answers.length>120)throw Error("Invalid private operator decisions");
+  if(env.E2E_STAGING_RELEASE!=="1")throw Error("Missing explicit lead and runtime-agent staging release attestation");
+  if(!env.E2E_FIXTURE_FILE)throw Error("Missing private operator E2E_FIXTURE_FILE");
+  let fixture;
+  try{fixture=fixtureInput(JSON.parse(await readFile(env.E2E_FIXTURE_FILE,"utf8")));}
+  catch{throw Error("Invalid private operator fixture");}
+  const answers=fixture.answers;
   stage="staging MCP connection";
   const gm=await connect(cfg,"gm"), player=await connect(cfg,"player");
   await gm.identity();await player.identity();
@@ -75,9 +78,7 @@ async function main(){
     check("retired GM tool refused: "+name,(await gm.call(name,{})).error);
     check("retired player tool refused: "+name,(await player.call(name,{})).error);
   }
-  const base={name:"NF E2E "+randomUUID(),class_source:"Compendium.dnd5e.classes24.Item.phbftrFighter000",
-    species_source:"Compendium.dnd5e.origins24.Item.phbspHuman000000",background_source:"Compendium.dnd5e.origins24.Item.phbbgSoldier0000",
-    level:1,abilities:{str:15,dex:13,con:14,int:10,wis:12,cha:8}};
+  const base={name:"NF E2E "+randomUUID(),...fixture.sources,level:1,abilities:fixture.abilities};
   const find=()=>gm.read("list_documents",{type:"Actor",name_contains:base.name,fields:["name"],limit:10});
   check("fixture name initially absent",(await find()).total===0);
   check("engine argument refused",(await gm.call("build_actor",{...base,engine:"legacy",apply:false})).error);
@@ -118,12 +119,17 @@ async function main(){
   check("scoped native audit",validation?.engine==="native" && validation.read_only===true && validation.actor?.id===actorId && validation.status==="passed_native_checks");
   const same=await gm.read("compare_actors",{source:actorId,target:actorId});
   check("native self comparison",same?.identical===true && same.engine==="native");
-  const DAGGER="Compendium.dnd5e.equipment24.Item.phbwepDagger0000";
+  const DAGGER=fixture.loot_uuid; // reviewed exact weapon source, not a fallback pack
   const inventory=()=>gm.read("get_document",{type:"Actor",id:actorId,path:"items"});
   const before=await inventory();
   if(!Array.isArray(before))throw Error("unverified fixture inventory");
   const loot={actor:actorId,compendium_items:[{uuid:DAGGER,quantity:1}]};
-  check("true native loot preview",readyToCommit(await gm.call("give_loot",{...loot,apply:false})));
+  const lootPreview=await gm.call("give_loot",{...loot,apply:false});
+  if(!lootPreview.error&&lootPreview.value?.status==="preview"&&!readyToCommit(lootPreview)){
+    console.log("BLOCKED native inventory: preview is metadata-only; no acquisition attempted.");
+    process.exitCode=2;return;
+  }
+  check("true native loot preview",readyToCommit(lootPreview));
   await gm.write("give_loot",{...loot,apply:true});
   const after=await inventory();
   const added=Array.isArray(after)?after.filter(x=>!before.some(y=>y._id===x._id)):[];
