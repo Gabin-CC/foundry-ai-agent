@@ -202,3 +202,9 @@ test("lost or empty correlated read reply stays uncertain even without receipt",
  assert.equal(await (await createSessionMutationGuard(opts)).uncertain(),true);
  assert.equal(decodeNativeReply({content:[]},{toolName:"actor_sheet",mayMutate:false,operationId:id}).uncertain,true);
 });
+
+test("public world read scope matches reviewed staging native write policy",async()=>{
+ const {scopedBootAllowed}=await import("../lib/native-receipt.mjs");
+ for(const [name,args] of [["gm_combat",{action:"status"}],["roll_table",{action:"show"}],["cards",{action:"list"}],["gm_music",{action:"list"}],["rest",{apply:false}]])assert.equal(scopedBootAllowed(name,args),true);
+ for(const [name,args] of [["gm_combat",{action:"start"}],["roll_table",{action:"draw"}],["cards",{action:"draw"}],["gm_music",{action:"play"}],["rest",{apply:true}],["give_loot",{apply:false}],["gm_scene",{action:"list"}],["world_info",{}]])assert.equal(scopedBootAllowed(name,args),false);
+});
