@@ -1,21 +1,12 @@
-// Offline, exact pinned MCP test; adapt only its historical #59 SHA assertion.
-// No provider, Foundry connection, secret or remote repository mutation.
+// Unmodified MCP paired contract at explicitly pinned SHAs.
 import { execFileSync } from "node:child_process";
-import { readFile,writeFile,unlink } from "node:fs/promises";
 import { resolve,join } from "node:path";
 const [agentDir,mcpDir,...extra]=process.argv.slice(2);
 if(!agentDir||!mcpDir||extra.length)throw Error("Usage: node scripts/run-paired-recentered.mjs AGENT_CHECKOUT MCP_CHECKOUT");
 const agent=resolve(agentDir),mcp=resolve(mcpDir);
 const head=path=>execFileSync("git",["-C",path,"rev-parse","HEAD"],{encoding:"utf8"}).trim();
-const actual=head(agent), expected=process.env.EXPECTED_AGENT_SHA;
-if(!/^[a-f0-9]{40}$/.test(expected||"")||actual!==expected)throw Error("Agent SHA mismatch");
-if(head(mcp)!=="5b1f62a5380e5a15fac0997d5b56320d59190025")throw Error("MCP baseline SHA mismatch");
-const original=join(mcp,"scripts/test-paired-agent-contract.mjs");
-const temporary=join(mcp,"scripts/test-paired-agent-contract.agent-f.mjs");
-const source=await readFile(original,"utf8");
-const anchor='"2064944bfe93b9093838e8bfab29806486f5e8a7"';
-if(source.split(anchor).length!==2)throw Error("Historical pin assertion changed; re-review test");
-await writeFile(temporary,source.replace(anchor,JSON.stringify(expected)),{flag:"wx",mode:0o600});
-try{
- execFileSync(process.execPath,["--test",temporary],{cwd:mcp,stdio:"inherit",env:{...process.env,PAIRED_AGENT_CHECKOUT:agent}});
-}finally{await unlink(temporary);}
+const a=process.env.EXPECTED_AGENT_SHA,m=process.env.EXPECTED_MCP_SHA;
+const approved=new Set(["a35464e6dbff5a19f43306578fcc8ee536c04069","2bc01bdfa696a3ec7cc9f7216c304735ffd25518","a1a7d82789e40f3e6d993490f04f2062fd064b20","ae777ce511357554e0df806b29132bbd50224294"]);
+if(!/^[a-f0-9]{40}$/.test(a||"")||head(agent)!==a)throw Error("Agent SHA mismatch");
+if(!approved.has(m)||head(mcp)!==m)throw Error("MCP candidate SHA mismatch");
+execFileSync(process.execPath,["--test",join(mcp,"scripts/test-paired-agent-contract.mjs")],{cwd:mcp,stdio:"inherit",env:{...process.env,PAIRED_AGENT_SHA:a,PAIRED_AGENT_CHECKOUT:agent}});

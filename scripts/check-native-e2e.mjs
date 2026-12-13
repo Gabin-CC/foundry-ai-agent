@@ -4,6 +4,8 @@
 // Fixture remains for inspection; no automatic deletion/restore/replay.
 import { execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { nextFixtureChoice, startFixtureEquipment, decisionFingerprint } from "../lib/native-e2e-decisions.mjs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { FOCUSED_GM, FOCUSED_PLAYER, compareToolSurface } from "../lib/mcp-profile-acceptance.mjs";
@@ -28,7 +30,8 @@ async function connect(config, audience) {
   if(c.getServerVersion()?.version!==config.version)throw Error("version mismatch");
   const call=async(name,args={})=>{
     stage=audience+" "+name;
-    const r=decodeNativeReply(await c.callTool({name,arguments:args},undefined,{timeout:240000}),{toolName:name,mayMutate:!readOnlyCall(name,args)});
+    const operationId="e2e-"+randomUUID();
+    const r=decodeNativeReply(await c.callTool({name,arguments:{...args,operation_id:operationId}},undefined,{timeout:240000}),{toolName:name,mayMutate:!readOnlyCall(name,args),operationId});
     if(r.uncertain)throw Error("uncertain mutation");
     return r;
   };
@@ -55,29 +58,11 @@ async function connect(config, audience) {
   return {identity,call,read,write,tools};
 }
 
-// Deterministic stand-ins are for this synthetic fixture only, not a policy
-// for player choices. Native engine remains responsible for validation.
-function standIn(s) {
-  switch (s.type) {
-    case "Trait": { const chosen = []; for (const g of s.choices) chosen.push(...g.options.map(o => o.key).filter(k => !chosen.includes(k)).slice(0, g.count)); return { chosen }; }
-    case "ItemChoice": { const seen = new Set(); const pool = [...s.pool, ...(s.compendium ?? [])].filter(o => !o.owned && !o.unavailable && !seen.has(o.name) && seen.add(o.name));
-      return { selected: pool.slice(0, s.count).map(o => o.uuid), ...(s.spell_abilities?.length > 1 ? { ability: s.spell_abilities[0] } : {}) }; }
-    case "ItemGrant": return { selected: s.items.map(x => x.uuid), ...(s.spell_abilities?.length > 1 ? { ability: s.spell_abilities[0] } : {}) };
-    case "AbilityScoreImprovement": {
-      const assignments = {}; let left = s.points;
-      for (const [k, a] of Object.entries(s.abilities).filter(([, a]) => a.can_improve && a.value < a.max)) {
-        const n = Math.min(left, s.cap ?? left, a.max - a.value); if (n > 0) { assignments[k] = n; left -= n; } if (!left) break;
-      }
-      return { type: "asi", assignments };
-    }
-    case "Size": return { size: s.sizes.includes("med") ? "med" : s.sizes[0] };
-    case "HitPoints": return { [s.level]: "avg" };
-    case "Subclass": return { uuid: (s.options.find(o => !o.warning) ?? s.options[0]).uuid };
-  }
-}
-
 async function main(){
   const cfg=nativeE2eConfig(env);
+  if(!env.E2E_CHOICES_FILE)throw Error("Missing private operator E2E_CHOICES_FILE");
+  const answers=JSON.parse(await readFile(env.E2E_CHOICES_FILE,"utf8"));
+  if(!Array.isArray(answers)||!answers.length||answers.length>120)throw Error("Invalid private operator decisions");
   stage="staging MCP connection";
   const gm=await connect(cfg,"gm"), player=await connect(cfg,"player");
   await gm.identity();await player.identity();
@@ -97,17 +82,21 @@ async function main(){
   check("fixture name initially absent",(await find()).total===0);
   check("engine argument refused",(await gm.call("build_actor",{...base,engine:"legacy",apply:false})).error);
   check("legacy option refused",(await gm.call("build_actor",{...base,auto_equip:false,apply:false})).error);
-  const choices={};
+  let choices={},index=0;
   let r=await gm.call("build_actor",{...base,apply:false});
-  check("native build preview accepted",!r.error && ["decision_required","preview"].includes(r.value?.status));
-  for(let i=0;i<30 && r.value?.status==="decision_required";i++){
-    const step=r.value.step;
-    if(r.error || !step?.key || Object.hasOwn(choices,step.key))throw Error("unresolved or repeated decision");
-    const choice=standIn(step);
-    if(!choice)throw Error("unknown decision shape");
-    choices[step.key]=choice;
+  check("native build preview accepted",!r.error&&["decision_required","preview"].includes(r.value?.status));
+  const seen=new Set();
+  while(r.value?.status==="decision_required"||r.value?.starting_equipment?.status==="not_requested"&&readyToCommit(r)){
+    const state=decisionFingerprint(r.value,choices);
+    if(r.error||seen.has(state)||index>=answers.length||index>=120)throw Error("unresolved or non-progressing decision");
+    seen.add(state);
+    const previous=JSON.stringify(choices);
+    choices=r.value.status==="decision_required"?nextFixtureChoice(r.value,choices,answers[index++]):startFixtureEquipment(r.value,choices,answers[index++]);
+    if(JSON.stringify(choices)===previous)throw Error("unchanged decisions");
     r=await gm.call("build_actor",{...base,choices,apply:false});
   }
+  check("all explicit fixture decisions consumed",index===answers.length);
+  check("starting equipment planned",r.value?.starting_equipment?.status==="planned");
   check("native build preview complete",readyToCommit(r));
   check("preview and rejected options did not create actor",(await find()).total===0);
   const made=await gm.write("build_actor",{...base,choices,apply:true});
@@ -133,16 +122,18 @@ async function main(){
   const inventory=()=>gm.read("get_document",{type:"Actor",id:actorId,path:"items"});
   const before=await inventory();
   if(!Array.isArray(before))throw Error("unverified fixture inventory");
-  await gm.write("give_loot",{actor:actorId,compendium_items:[{uuid:DAGGER,quantity:1}],apply:true});
+  const loot={actor:actorId,compendium_items:[{uuid:DAGGER,quantity:1}]};
+  check("true native loot preview",readyToCommit(await gm.call("give_loot",{...loot,apply:false})));
+  await gm.write("give_loot",{...loot,apply:true});
   const after=await inventory();
   const added=Array.isArray(after)?after.filter(x=>!before.some(y=>y._id===x._id)):[];
   check("one exact inventory entry persisted",added.length===1 && added[0].type==="weapon" &&
     (added[0]._stats?.compendiumSource===DAGGER || added[0].flags?.core?.sourceId===DAGGER));
   const item=added[0];
   const edit=await gm.read("edit_actor",{actor:actorId,equipment:{[item._id]:true},apply:false});
-  check("edit preview",["preview","no_change"].includes(edit?.status));
+  check("edit preview",edit?.status==="no_change"||readyToCommit({error:false,value:edit}));
   const rest=await player.read("rest",{actor:actorId,type:"court",apply:false});
-  check("rest preview",rest?.status==="preview");
+  check("rest preview",readyToCommit({error:false,value:rest}));
   const afterPreviews=await inventory();
   check("inventory unchanged by previews",JSON.stringify(afterPreviews)===JSON.stringify(after));
   const many=await Promise.all([gm.read("actor_sheet",{actor:actorId}),player.read("actor_sheet",{actor:actorId})]);

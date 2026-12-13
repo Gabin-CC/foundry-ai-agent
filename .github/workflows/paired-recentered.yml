@@ -11,6 +11,7 @@ jobs:
       matrix:
         node: [20, 22, 26]
         locale: [fr, en]
+        mcp: [a35464e6dbff5a19f43306578fcc8ee536c04069, 2bc01bdfa696a3ec7cc9f7216c304735ffd25518, a1a7d82789e40f3e6d993490f04f2062fd064b20, ae777ce511357554e0df806b29132bbd50224294]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Gabin-CC/foundry-vtt-mcp-server
-          ref: 5b1f62a5380e5a15fac0997d5b56320d59190025
+          ref: ${{ matrix.mcp }}
           path: mcp
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -34,3 +35,4 @@ jobs:
         env:
           MCP_LOCALE: ${{ matrix.locale }}
           EXPECTED_AGENT_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_MCP_SHA: ${{ matrix.mcp }}
