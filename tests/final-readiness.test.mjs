@@ -130,3 +130,24 @@ test("exact private fixture source UUIDs and pre-origin scores only",()=>{
  assert.throws(()=>fixtureInput({...input,sources:{...input.sources,class_source:"Fighter"}}));
  assert.throws(()=>fixtureInput({...input,abilities:{...input.abilities,str:20}}));
 });
+
+test("real gateway mode requires a fresh exact executable preview, even across a new guard",async t=>{
+ let writes=0,preview=true;
+ const {opts}=await guardSetup(t,async(name,args)=>{
+  if(args.apply===false)return envelope(undefined,{status:"preview",...(preview?{}:{apply_possible:false})});
+  writes++;return envelope({id:args.operation_id,status:"acknowledged"},{status:"committed"});
+ });
+ const guard=await createSessionMutationGuard({...opts,requireExecutablePreviews:true});
+ const args={actor:"a",level:2};
+ assert.equal((await guard.call("progress_actor",{...args,apply:true})).isError,true);
+ preview=false;await guard.call("progress_actor",{...args,apply:false});
+ assert.equal((await guard.call("progress_actor",{...args,apply:true})).isError,true);
+ preview=true;await guard.call("progress_actor",{...args,apply:false});
+ assert.equal((await guard.call("progress_actor",{...args,level:3,apply:true})).isError,true);
+ const next=await createSessionMutationGuard({...opts,requireExecutablePreviews:true});
+ assert.equal((await next.call("progress_actor",{...args,apply:true})).isError,true);
+ assert.equal(writes,0);
+ assert.equal((await guard.call("progress_actor",{...args,apply:true})).isError,undefined);
+ assert.equal(writes,1);
+ assert.equal((await guard.call("progress_actor",{...args,level:3,apply:true})).isError,true);
+});

@@ -14,7 +14,7 @@ const auth=Buffer.from("synthetic:secret").toString("base64");
 const identity={world:"fixture-world",sender:"fixture-player",principal:"fixture-player",role:"player",conversation:"fixture-conversation",request:"fixture-request"};
 const tools=["world_info","progress_actor","actor_sheet","send_chat","future_tool","create_documents","gm_combat","get_compendium_entry","advance"].map(name=>({name,inputSchema:{type:"object",properties:{operation_id:{type:"string"},apply:{type:"boolean"},actor:{type:"string"},level:{type:"number"}}}}));
 async function fakeUpstream(t){
- const calls=[];let lose=false;
+ const calls=[];let lose=false,metadataOnly=false;
  const http=createServer(async(req,res)=>{
   if(req.headers.authorization!=="Basic "+auth||req.headers["x-rules-audience"]!=="player"||req.headers["x-foundry-bridge-replies"]!=="1"){res.writeHead(401).end();return;}
   if(req.method!=="POST"){res.writeHead(405).end();return;}
@@ -25,6 +25,7 @@ async function fakeUpstream(t){
    if(params.name==="world_info")return {content:[{type:"text",text:JSON.stringify({world:{id:identity.world},connected_as:{id:identity.principal,role:"player"}})}]};
    if(params.name==="actor_sheet")return {content:[{type:"text",text:"{}"}]};
    if(lose){res.destroy();throw Error("synthetic lost reply");}
+   if(params.name==="progress_actor"&&params.arguments.apply===false)return {content:[{type:"text",text:JSON.stringify({status:"preview",...(metadataOnly?{pret:false,source_certified:false}:{})})}]};
    return {content:[{type:"text",text:"{}"}],_meta:{"foundry/operation":{id:params.arguments.operation_id,status:"acknowledged"}}};
   });
   const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
@@ -33,7 +34,7 @@ async function fakeUpstream(t){
  });
  await new Promise(ok=>http.listen(0,"127.0.0.1",ok));
  t.after(()=>{http.close();http.closeAllConnections();});
- return {calls,url:"http://127.0.0.1:"+http.address().port+"/mcp",lose:()=>{lose=true;}};
+ return {calls,url:"http://127.0.0.1:"+http.address().port+"/mcp",lose:()=>{lose=true;},metadata:value=>{metadataOnly=value;}};
 }
 test("actual MCP HTTP exchange uses identity-bound gateway, rejects duplicate and closes on role change",async t=>{
  const upstream=await fakeUpstream(t);
@@ -53,8 +54,17 @@ test("actual MCP HTTP exchange uses identity-bound gateway, rejects duplicate an
  assert.equal((await client.callTool({name:"future_tool",arguments:{}})).isError,true);
  assert.equal(upstream.calls.some(call=>call.name==="future_tool"),false);
  const args={actor:"fixture",apply:true,level:2};
+ const mutations=()=>upstream.calls.filter(call=>call.name==="progress_actor"&&call.arguments.apply===true);
+ assert.equal((await client.callTool({name:"progress_actor",arguments:args})).isError,true);
+ assert.equal(mutations().length,0);
+ upstream.metadata(true);
+ await client.callTool({name:"progress_actor",arguments:{...args,apply:false}});
+ assert.equal((await client.callTool({name:"progress_actor",arguments:args})).isError,true);
+ upstream.metadata(false);
+ await client.callTool({name:"progress_actor",arguments:{...args,actor:"other",apply:false}});
+ assert.equal((await client.callTool({name:"progress_actor",arguments:args})).isError,true);
+ await client.callTool({name:"progress_actor",arguments:{...args,apply:false}});
  assert.equal((await client.callTool({name:"progress_actor",arguments:args})).isError,undefined);
- const mutations=()=>upstream.calls.filter(call=>call.name==="progress_actor");
  assert.equal(mutations().length,1);assert.match(mutations()[0].arguments.operation_id,/^agent-[a-f0-9]{64}$/);
  assert.equal((await client.callTool({name:"progress_actor",arguments:{...args,operation_id:"changed-model-id"}})).isError,true);
  current=false;
@@ -68,13 +78,14 @@ test("lost upstream HTTP reply seals the session and no second mutation reaches 
  const gateway=await openSessionGateway({url:upstream.url,auth,identity,root,verifySender:async()=>true,callTimeoutMs:2000});t.after(()=>gateway.close());
  const client=new Client({name:"synthetic-opencode-loss",version:"1"});
  await client.connect(new StreamableHTTPClientTransport(new URL(gateway.url),{requestInit:{headers:{Authorization:"Basic "+gateway.token}}}));t.after(()=>client.close());
+ await client.callTool({name:"progress_actor",arguments:{actor:"fixture",apply:false,level:2}});
  upstream.lose();
  const first=await client.callTool({name:"progress_actor",arguments:{actor:"fixture",apply:true,level:2}});
  assert.equal(first._meta["foundry/operation"].status,"uncertain");
  assert.equal(await gateway.uncertain(),true);
  const second=await client.callTool({name:"progress_actor",arguments:{actor:"fixture",apply:true,level:3}});
  assert.equal(second.isError,true);
- assert.equal(upstream.calls.filter(call=>call.name==="progress_actor").length,1);
+ assert.equal(upstream.calls.filter(call=>call.name==="progress_actor"&&call.arguments.apply===true).length,1);
 });
 
 test("discovery mode refuses all tool executions even if advertised",async t=>{
