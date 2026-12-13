@@ -151,3 +151,54 @@ test("real gateway mode requires a fresh exact executable preview, even across a
  assert.equal(writes,1);
  assert.equal((await guard.call("progress_actor",{...args,level:3,apply:true})).isError,true);
 });
+
+test("parallel observation cannot overlap a mutation or repopulate its preview",async t=>{
+ let entered,release,hold=false,writes=0,reads=0;
+ const enteredPromise=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ const {opts}=await guardSetup(t,async(name,args)=>{
+  if(args.apply===false){
+   reads++;if(hold){entered();await wait;}
+   return envelope(undefined,{status:"preview"});
+  }
+  writes++;return envelope({id:args.operation_id,status:"acknowledged"},{status:"committed"});
+ });
+ const guard=await createSessionMutationGuard({...opts,requireExecutablePreviews:true});
+ const args={actor:"a",level:2};
+ await guard.call("progress_actor",{...args,apply:false});
+ hold=true;const pending=guard.call("progress_actor",{...args,apply:false});await enteredPromise;
+ const refused=await guard.call("progress_actor",{...args,apply:true});
+ assert.equal(refused.isError,true);assert.match(refused.content[0].text,/Read or preview in progress/);
+ assert.equal(writes,0);release();await pending;
+ assert.equal(await guard.uncertain(),false);
+ assert.equal((await guard.call("progress_actor",{...args,apply:true})).isError,undefined);
+ assert.equal(writes,1);assert.equal(reads,2);
+});
+test("read is refused while mutation awaits transport or delivery",async t=>{
+ let entered,release,reads=0;
+ const sent=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ const {guard}=await guardSetup(t,async(name,args)=>{
+  if(name==="actor_sheet"){reads++;return envelope(undefined,{});}
+  entered();await wait;return envelope({id:args.operation_id,status:"acknowledged"},{status:"committed"});
+ });
+ const write=guard.call("progress_actor",{actor:"a",apply:true},{deferDelivery:true});await sent;
+ assert.equal((await guard.call("actor_sheet",{actor:"a"})).isError,true);
+ release();await write;
+ assert.equal((await guard.call("actor_sheet",{actor:"a"})).isError,true);
+ assert.equal(reads,0);await guard.finishDelivery(true);
+ assert.equal((await guard.call("actor_sheet",{actor:"a"})).isError,undefined);
+ assert.equal(reads,1);
+});
+test("correlated receipt cannot claim native boot on an unrelated read route",async t=>{
+ const root=await mkdtemp(join(tmpdir(),"f-scope-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const extra=new Map(catalog);extra.set("get_document",{inputSchema:{properties:{operation_id:{type:"string"}}}});
+ const guard=await createSessionMutationGuard({root,identity,catalog:extra,verify:async()=>true,correlateReadReceipts:true,
+  forward:async(name,args)=>envelope({id:args.operation_id,status:"acknowledged",scope:"native_boot"},{})});
+ assert.equal((await guard.call("get_document",{type:"Actor",id:"a"}))._meta[key].status,"uncertain");
+ assert.equal(await guard.uncertain(),true);
+});
+test("lost or empty correlated read reply stays uncertain even without receipt",async t=>{
+ const {guard,opts}=await guardSetup(t,async()=>({content:[]}));
+ assert.equal((await guard.call("actor_sheet",{actor:"a"}))._meta[key].status,"uncertain");
+ assert.equal(await (await createSessionMutationGuard(opts)).uncertain(),true);
+ assert.equal(decodeNativeReply({content:[]},{toolName:"actor_sheet",mayMutate:false,operationId:id}).uncertain,true);
+});

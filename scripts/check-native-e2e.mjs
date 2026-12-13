@@ -31,7 +31,7 @@ async function connect(config, audience) {
   const call=async(name,args={})=>{
     stage=audience+" "+name;
     const operationId="e2e-"+randomUUID();
-    const r=decodeNativeReply(await c.callTool({name,arguments:{...args,operation_id:operationId}},undefined,{timeout:240000}),{toolName:name,mayMutate:!readOnlyCall(name,args),operationId});
+    const r=decodeNativeReply(await c.callTool({name,arguments:{...args,operation_id:operationId}},undefined,{timeout:240000}),{toolName:name,mayMutate:!readOnlyCall(name,args),operationId,args});
     if(r.uncertain)throw Error("uncertain mutation");
     return r;
   };
