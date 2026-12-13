@@ -56,7 +56,7 @@ test("a failed attempt cannot be hidden behind successful repeats",()=>{
   assert.equal(qualifyP3({config,probes}).p3Passed,false);
 });
 test("isolated writes need verified restoration and backup",()=>{
-  const probes=all(),p=probes.find(x=>x.caseId==="mj-rollback");
+  const probes=all(),p=probes.find(x=>x.caseId==="mj-inventory");
   p.restoredHash="f".repeat(64);p.backupVerified=false;
   const r=qualifyP3({config,probes});
   assert.equal(r.p3Passed,false);
@@ -67,4 +67,16 @@ test("reused requests and overlapping captures cannot count as new runs",()=>{
   assert.throws(()=>qualifyP3({config,probes:[...probes,probes[0]]}),/repeated/);
   probes[1].windowStart=probes[0].windowEnd;
   assert.throws(()=>qualifyP3({config,probes}),/Overlapping/);
+});
+
+test("native restore refusal is read-only and independently reviewed",()=>{
+  const probes=all(), p=probes.find(x=>x.caseId==="mj-restore-refusal");
+  const report=qualifyP3({config,probes});
+  const c=report.cases.find(x=>x.caseId===p.caseId);
+  assert.equal(c.passed,3);
+  assert.equal(c.firstAttemptPassed,true);
+  assert.deepEqual(c.toolCallsObserved,[1,1,1]);
+  assert.deepEqual(c.reportedErrorsObserved,[1,1,1]);
+  p.afterHash="f".repeat(64);
+  assert.equal(qualifyP3({config,probes}).p3Passed,false);
 });

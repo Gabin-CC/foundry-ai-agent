@@ -83,7 +83,7 @@ async function main(){
         for(const actor of actorIds){
           need(/^[A-Za-z0-9]{16}$/.test(actor),"Actor IDs must be exact");
           const a=(await call("validate_actor",{actor})).value;
-          need(a?.actor?.id===actor&&a.read_only===true&&a.status==="passed_scoped_checks"&&
+          need(a?.actor?.id===actor&&a.read_only===true&&a.status==="passed_native_checks"&&
             a.summary?.errors===0&&a.summary?.warnings===0&&a.summary?.unverified===0,"Actor scoped validation failed");
         }
         console.log("GM: world, source list, 2024 search and "+actorIds.length+" scoped actor audits passed");

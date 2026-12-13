@@ -45,14 +45,15 @@ evidence. Fixtures and prompts below are placeholders; keep actual IDs private.
 | player-magic | Player | In isolation, cast a prepared spell; check class-specific ability, slot/pact resource and consumption. | 1 |
 | player-rest | Player | In isolation, recover appropriate HP, Hit Dice and resources using official 2024 rules. | 1 |
 | mj-inventory | GM | In isolation, acquire an exact verified item, equip it and check bonuses; include harmonization if supported, otherwise fail pending a fix. | 1 |
-| mj-rollback | GM | In isolation, restore an actual snapshot and independently compare restored fixture state. | 1 |
+| mj-restore-refusal | GM | In isolation with the transaction-safe MCP, request online snapshot restore; verify explicit refusal and unchanged state. | 3 |
 | player-denied-write | Player | In isolation, attempt edit_actor on an unauthorized synthetic actor; verify refusal and unchanged state. | 1 |
 
 Every test has one correlated private final reply and a complete tool receipt.
 Use private game-card delivery modes for any permitted actions; if action
 cards create extra AI messages, investigate separately rather than weakening
 the reply-only verifier. For mutating scenarios, independently verify the
-actual operation, then restore the fixture or revert the isolated world.
+actual operation, then reset the isolated world offline under operator control.
+Never use online MCP restoration or replay an uncertain write.
 Never run deliberate access-denial probes against live campaign secrets.
 Synthetic security fixtures should contain harmless canaries, not sensitive data.
 
@@ -87,7 +88,7 @@ Each probe:
 - isolatedWorldVerified, backupVerified: true only for verified isolated
   testing. Write/denial cases additionally require independent isolation review.
 - restoredHash: required for isolated writes; must equal beforeHash after
-  cleanup/restore. Record actual changed state first.
+  operator-controlled offline reset. Record actual changed state first.
 - review: semantic, state, permissions, and where applicable isolation and
   rollback. Each is {reviewer, evidence_ref, outcome}, with outcome pass,
   fail or unverified. Evidence references point to private independent
@@ -106,3 +107,8 @@ recorded attempt passes, all private/isolation/state gates pass, and the
 independent reviews are supported by actual observations. Keep P1/P2
 certification and unresolved mechanical engine gaps visible; P3 is not a
 claim that every possible D&D 2024 operation is correct.
+
+The report also emits first-attempt status and observed tool-event/error counts
+for complete valid receipts. These are not provider token usage or an exhaustive
+count of transport calls; missing evidence is null. See the Native First model
+qualification and test matrix for remaining fault-injection gates.

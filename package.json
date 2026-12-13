@@ -14,7 +14,8 @@
     "check:opencode:v2": "node scripts/check-opencode-v2.mjs",
     "check:release": "node scripts/check-release.mjs",
     "smoke:foundry": "bash scripts/smoke-test.sh",
-    "smoke:acceptance": "node scripts/check-mcp-acceptance.mjs"
+    "smoke:acceptance": "node scripts/check-mcp-acceptance.mjs",
+    "e2e:native": "node scripts/check-native-e2e.mjs"
   },
   "engines": {
     "node": ">=20"
