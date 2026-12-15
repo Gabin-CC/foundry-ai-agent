@@ -116,6 +116,9 @@ async function askOpencode(prompt, sessionId, { role, sender, accessRevision, gu
     childFailure=error?.killed?"child_killed":error?.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER"?"output_limit":"child_error";
     try{parsed=parseOpencodeEvents(String(error?.stdout||"").replace(/\x1b\[[0-9;]*m/g,""),sessionId);}catch{}
     console.error("[agent] OpenCode execution interrupted");
+    // Operator journal only: the tail of OpenCode's stderr (provider/model errors), bounded, never sent to players.
+    const tail=String(error?.stderr||"").replace(/\x1b\[[0-9;]*m/g,"").split("\n").map(l=>l.trim()).filter(Boolean).slice(-6);
+    for(const line of tail)console.error("[agent] opencode: "+line.slice(0,300));
   }finally{
     try{
       if(parsed?.transactionUncertain||(failed&&gateway.hasForwarded()))await gateway.seal();
