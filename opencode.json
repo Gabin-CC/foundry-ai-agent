@@ -161,7 +161,7 @@
   "providers": {
     "openrouter": {
       "models": {
-        "baidu/ernie-5.5-flash-preview:free": {
+        "nvidia/nemotron-3.5-lightning:free": {
           "limit": {
             "output": 4096
           }
