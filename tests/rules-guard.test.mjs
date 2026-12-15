@@ -247,3 +247,10 @@ test("mechanical replies cannot use 2014, unknown or adventure citations as rule
   assert.equal(validateRulesReply({ question: "Quelle est l'histoire de cette aventure ?", reply: adventure,
     toolCalls: [read(ADVENTURE,44,"2014")] }).ok,true);
 });
+
+test("questions about a character's current state are not rules questions", () => {
+  assert.equal(isRulesQuestion("Combien de PV a « Clerc », et lui reste-t-il des emplacements de sort ?"), false);
+  assert.equal(isRulesQuestion("How many hit points does my fighter have left?"), false);
+  assert.equal(isRulesQuestion("Combien d'emplacements de sort a un clerc de niveau 3 ?"), true);
+  assert.equal(isRulesQuestion("Selon les règles, combien de PV regagne-t-on au repos ?"), true);
+});
