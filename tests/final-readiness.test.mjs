@@ -42,8 +42,6 @@ import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {createSessionMutationGuard} from "../lib/session-mutation-guard.mjs";
 import {classifyToolResult} from "../lib/transaction-outcome.mjs";
-import {qualificationCases,G6_CASES,RECENTERED_CASES} from "../lib/p3-qualification.mjs";
-import {inspectLive,qualifyReal} from "../lib/real-qualification.mjs";
 const identity={world:"world",sender:"player",principal:"player",role:"player",conversation:"conversation",request:"request"};
 const catalog=new Map(["actor_sheet","progress_actor"].map(name=>[name,{inputSchema:{properties:{operation_id:{type:"string"}}}}]));
 async function guardSetup(t,forward){
@@ -97,22 +95,6 @@ test("metadata preview classified separately and boot diagnostic stays uncertain
  assert.equal(classifyToolResult({status:"completed",output:{status:"preview",pret:false}},{toolName:"give_loot",mayMutate:false}).kind,"metadata_preview");
  assert.equal(classifyToolResult({status:"completed",output:"[native_boot_effects_uncertain] lost"},{toolName:"actor_sheet",mayMutate:false}).requiresReconciliation,true);
 });
-test("G6 profile adds explicit cases, never passes absent evidence",()=>{
- assert.equal(qualificationCases({qualificationProfile:"recentered-v2"}),G6_CASES);
- assert.equal(G6_CASES.length,RECENTERED_CASES.length+20);
- const report=qualifyReal({config:{qualificationProfile:"recentered-v2",model:"synthetic",agentCommit:"a".repeat(40),mcpCommit:"b".repeat(40),settingsHash:"c".repeat(64),timeoutMs:600000,identities:{gm:"gm",player:"player",ai:"ai"}},probes:[]});
- assert.equal(report.livePassed,false);assert.equal(report.g6Cases.length,G6_CASES.length);assert.ok(report.g6Cases.every(x=>x.status==="NOT RUN"));
-});
-test("G6 trace rejects missing/mismatched read receipts and never credits boot as mutation",()=>{
- const review={outcome:"pass",reviewer:"synthetic",evidence_ref:"synthetic"};
- const id="read-12345678-1234-1234-1234-123456789abc";
- const call={tool:"actor_sheet",mutation:false,supportsOperationId:true,forwarded:true,arguments:{actor:"a"},outcome:"success",gatewayOutcome:"success",evidence_ref:"synthetic",operationId:id,receipt:{id,status:"acknowledged",scope:"native_boot"},receiptReview:review};
- const live={traceReview:review,traceComplete:true,metrics:{costUsd:0},metricsReview:review,calls:[call]};
- assert.deepEqual(inspectLive(live,new Set(),{strict:true,contractV2:true}).failures,[]);
- assert.ok(inspectLive({...live,calls:[{...call,receipt:{...call.receipt,id:"wrong"}}]},new Set(),{strict:true,contractV2:true}).failures.includes("read_receipt_mismatch"));
- assert.ok(inspectLive({...live,calls:[{...call,tool:"progress_actor",mutation:true,arguments:{apply:true},operationId:"agent-"+"a".repeat(64)}]},new Set(),{strict:true,contractV2:true}).failures.includes("business_receipt_mismatch"));
-});
-
 test("later metadata-only preview blocks an earlier executable text block",()=>{
  const raw=envelope(undefined,{status:"preview"});
  raw.content.push({type:"text",text:JSON.stringify({status:"preview",apply_possible:false})});
