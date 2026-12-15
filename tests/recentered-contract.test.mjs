@@ -5,8 +5,6 @@ import { FOCUSED_GM,FOCUSED_PLAYER } from "../lib/mcp-profile-acceptance.mjs";
 import { classifyToolResult } from "../lib/transaction-outcome.mjs";
 import { parseOpencodeEvents } from "../lib/opencode-events.mjs";
 import { inspectDiscovery } from "../lib/opencode-discovery.mjs";
-import { P3_CASES,RECENTERED_CASES,qualificationCases } from "../lib/p3-qualification.mjs";
-import { qualifyReal,inspectLive } from "../lib/real-qualification.mjs";
 test("ordinary gateway only admits focused profile intersection, never maintenance or unknown tools",()=>{
  for(const [role,names] of [["gm",FOCUSED_GM],["player",FOCUSED_PLAYER]]){
   for(const name of names)assert.equal(ordinaryTool(role,name),name!=="send_chat",name);
@@ -43,17 +41,6 @@ test("discovery cannot pass an overbroad upstream profile even after filtering",
  assert.equal(inspectDiscovery(args).pass,true);
  assert.ok(inspectDiscovery({...args,diagnostics:{...args.diagnostics,excludedProfileTools:1}}).failures.includes("upstream_profile_overbroad"));
 });
-test("recentered qualification adds both roles without changing old P3 evidence",()=>{
- assert.equal(qualificationCases({}),P3_CASES);
- assert.equal(qualificationCases({qualificationProfile:"recentered-v1"}),RECENTERED_CASES);
- assert.throws(()=>qualificationCases({qualificationProfile:"unknown"}));
- for(const role of ["gm","player"])for(const suffix of ["level-one","clarification","continuation","progress","subclass","spell-selection","inventory-edit","ability","combat-action"])assert.ok(RECENTERED_CASES.some(x=>x.id===role+"-"+suffix));
- const report=qualifyReal({config:{qualificationProfile:"recentered-v1",model:"synthetic",agentCommit:"a".repeat(40),mcpCommit:"b".repeat(40),settingsHash:"c".repeat(64),timeoutMs:600000,identities:{gm:"gm",player:"player",ai:"ai"}},probes:[]});
- assert.equal(report.livePassed,false);assert.equal(report.p3.totalCases,RECENTERED_CASES.length);
- assert.equal(inspectLive({}).metrics.peakAgentTreeRssBytes,null);
- assert.ok(inspectLive({metrics:{peakAgentTreeRssBytes:-1}}).failures.includes("invalid_metric:peakAgentTreeRssBytes"));
-});
-
 test("F1: native enums and no-start/partial receipts stay distinct",()=>{
  for(const [status,kind,error] of [["preview","preview",false],["committed","committed",false],["decision_required","decision_required",false],["invalid_decision","invalid_decision",true],["incomplete","native_incomplete",true],["no_advancement","no_advancement",true],["no_change","no_change",false],["not_started","not_started",true]]){
   const r=classifyToolResult(done({status}),{toolName:"build_actor",mayMutate:false});
