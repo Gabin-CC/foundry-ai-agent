@@ -1,7 +1,13 @@
 # Session mutation guard — qualification handover
 
 
-Stacked on #57 d6ee104e05a84a4d20b3967a94b2ea7cd90fa7b7 and #56 c4f9440f081e2c0b673613a6c9961fe70bb30381. Read-only examination of MCP #185 7c0c5150d21767b5f3000f427772677488de9bb9; no production deployment or real provider call.
+## Native refusals and loot
+
+A correlated, unscoped `not_started` receipt is an error. The bridge only releases the pending intent when the MCP also returns the matching native pre-execution refusal, without partial data, warnings or transport uncertainty, and delivery completes. The operation ID remains spent. A new independent request can proceed. Existing sealed journals require operator review.
+
+All loot commits need an executable preview for the exact arguments. For currency and descriptive loot, require the upstream schema marker `foundry:loot-preview-v1` before even sending a preview. Older servers could write on `apply=false`.
+
+The upstream call budget is 450 seconds. A smaller outer request deadline can still interrupt the operation. Do not retry a timed-out write.
 
 ## Exact OpenCode version and decision
 
@@ -18,7 +24,7 @@ The catalogue is the permission-filtered upstream catalogue; send_chat is denied
 ## Durability and operation IDs
 
 A canonical SHA-256 fingerprint includes world, requester, effective principal, audience, rules revision, conversation, trusted Foundry message ID, tool and arguments excluding supplied operation_id. Model IDs are optional aliases; conflicting aliases within one request are refused. Identical payload within one authorized request is one operation, even with a different model ID; a fresh user message can explicitly request an identical new roll. Semantically equivalent but differently expressed arguments are not automatically canonicalized beyond object key order. No model-provided ID can authorize a different request.
-Before dispatch, an exclusive file and an immutable operation record are fsynced. A positively matched upstream receipt is required: foundry/operation.id == generated ID and status acknowledged/not_started, without isError or reconciliation signals. Actual loss, malformed/missing receipt, mismatch or ambiguity retains the marker. Successful receipt remains fenced until HTTP response completion; interrupted delivery seals separately. Failure of an entire OpenCode execution after forwarding also seals. Role change suppresses private result and can conservatively seal. Errors after a warning do not erase it. No cached document result is replayed.
+Before dispatch, an exclusive file and an immutable operation record are fsynced. A successful write requires a matching acknowledged business receipt without errors or reconciliation signals. The narrowly defined refusal above is never a successful write. Actual loss, malformed/missing receipt, mismatch or ambiguity retains the marker. Successful receipt remains fenced until HTTP response completion; interrupted delivery seals separately. Failure of an entire OpenCode execution after forwarding also seals. Role change suppresses private result and can conservatively seal. Errors after a warning do not erase it. No cached document result is replayed.
 State directory: STATE_FILE + ".mutation-guard"; directories mode 0700, records mode 0600, keyed by hashed world/requester. pending.json and sealed.json prevent further writes for that requester/world even across role change and new conversation. No automatic clearing or restoration. Record-only IDs do not authorize replay. If an operator reconciles, stop the isolated service, compare agent records with MCP .operations and .mutation markers and actual Foundry state, archive evidence, then explicitly resolve the fence; never erase on restart. This is a conservative single-host bridge fence, not distributed locking or exactly-once proof. A distinct identity remains subject to MCP world-level quarantine.
 
 ## Offline tests
@@ -29,7 +35,7 @@ npm test
 node --test tests/transaction-outcome.test.mjs tests/session-mutation-guard.test.mjs tests/session-gateway.test.mjs
 ```
 
-CI invokes the same full suite on Node 20 and 22. Synthetic HTTP peer binds 127.0.0.1 only; no models, campaigns, external credentials or live Foundry. Initial CI 48648071511 found a formatting-sensitive pre-existing request-timeout assertion after refactor; format restored, not timeout behavior changed. Follow latest exact SHA CI before advancing.
+CI invokes the same full suite on Node 20, 22, 24 and 26. Synthetic HTTP peer binds 127.0.0.1 only; no models, campaigns, external credentials or live Foundry. Initial CI 48648071511 found a formatting-sensitive pre-existing request-timeout assertion after refactor; format restored, not timeout behavior changed. Follow latest exact SHA CI before advancing.
 
 ## Installed server release gates (operator only)
 

@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "zod": "4.6.7",
-    "foundry-vtt-mcp-server": "git+https://github.com/Gabin-CC/foundry-vtt-mcp-server.git#08ad8ae6ce29b14d9829dbd54d90a6d200044282"
+    "foundry-vtt-mcp-server": "github:Gabin-CC/foundry-vtt-mcp-server#ecf2a6d59c6f3f6170ba138be4cfcea87a91eacf",
+    "zod": "4.6.7"
   }
 }
