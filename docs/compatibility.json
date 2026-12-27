@@ -4,11 +4,11 @@
   "foundry_core": "14",
   "dnd5e_system_minimum": "6.1.0",
   "opencode_major": 2,
-  "mcp_client_commit": "08ad8ae6ce29b14d9829dbd54d90a6d200044282",
+  "mcp_client_commit": "ecf2a6d59c6f3f6170ba138be4cfcea87a91eacf",
   "workspace_modules": {
     "foundryvtt-dnd5e-fr": "1.14.0",
     "campagnes-fr": "1.1.2",
-    "correctifs-dnd5e-2024": "1.0.0"
+    "correctifs-dnd5e-2024": "1.9.1"
   },
   "note": "Reference matrix, not a deployed inventory. The client pin identifies the tested socket implementation; server-only changes do not require re-pinning unless the client contract changes.",
   "mcp_client_package_version": "2.0.0",

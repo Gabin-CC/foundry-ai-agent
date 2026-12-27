@@ -14,6 +14,8 @@ Le pont est conçu pour un **groupe de joueurs de confiance**. Les joueurs doive
 
 ![Exemple d'échange avec l'agent IA dans Foundry](assets/agent-demo.png)
 
+Pour le butin, l’agent exige un aperçu des arguments exacts et vérifie que le MCP prend en charge les simulations. Un refus confirmé laisse passer une nouvelle demande indépendante. Une réponse incertaine bloque les écritures. Voir [le fonctionnement du verrou](docs/SESSION_MUTATION_GUARD.md).
+
 ## Fonctionnalités
 
 - Récupération des chuchotements par interrogation régulière du chat.

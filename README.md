@@ -18,6 +18,8 @@ bubblewrap runtime. GM requests use the dedicated assistant account. See
 
 ![Example exchange with the AI agent in Foundry](assets/agent-demo.png)
 
+Use a fresh preview for every loot change. The bridge checks the MCP preview capability and refuses writes after an uncertain outcome. See [the receipt and delivery contract](docs/SESSION_MUTATION_GUARD.md).
+
 ## Features
 
 - Polls Foundry chat for new whispers to the assistant account.
